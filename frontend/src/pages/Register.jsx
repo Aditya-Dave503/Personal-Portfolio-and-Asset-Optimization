@@ -9,6 +9,7 @@ export default function Register() {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -37,9 +38,10 @@ export default function Register() {
       await register(email.trim(), password);
       setSuccess("Account successfully created! Taking you to login…");
 
+      const registeredEmail = email.trim();
       setTimeout(() => {
-        navigate("/login");
-      }, 1000);
+        navigate("/login", { state: { registeredEmail } });
+      }, 900);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -120,15 +122,25 @@ export default function Register() {
 
             <label>
               Confirm Password
-              <input
-                type={showPassword ? "text" : "password"}
-                value={confirm}
-                onChange={(e) => setConfirm(e.target.value)}
-                placeholder="Re-enter your password"
-                autoComplete="new-password"
-                required
-                minLength={8}
-              />
+              <div className="password-input-wrap">
+                <input
+                  type={showConfirm ? "text" : "password"}
+                  value={confirm}
+                  onChange={(e) => setConfirm(e.target.value)}
+                  placeholder="Re-enter your password"
+                  autoComplete="new-password"
+                  required
+                  minLength={8}
+                />
+                <button
+                  type="button"
+                  className="password-toggle-btn"
+                  onClick={() => setShowConfirm(!showConfirm)}
+                  title={showConfirm ? "Hide password" : "Show password"}
+                >
+                  {showConfirm ? "👁️" : "🙈"}
+                </button>
+              </div>
             </label>
 
             <button className="button button-full" disabled={busy} type="submit">

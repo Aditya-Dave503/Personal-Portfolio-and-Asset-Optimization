@@ -29,11 +29,13 @@ function formatMoney(amount) {
 function getCountdown(targetDateStr) {
   if (!targetDateStr) return { text: "", isUrgent: false };
   const now = new Date();
+  const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const target = new Date(`${targetDateStr}T00:00:00`);
-  const diffMs = target.getTime() - now.getTime();
-  const diffDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+  const diffMs = target.getTime() - todayMidnight.getTime();
+  const diffDays = Math.round(diffMs / (1000 * 60 * 60 * 24));
 
-  if (diffDays <= 0) return { text: "Target date reached", isUrgent: true };
+  if (diffDays < 0) return { text: "Target date passed", isUrgent: true };
+  if (diffDays === 0) return { text: "Due today", isUrgent: true };
   if (diffDays <= 90) return { text: `${diffDays} days left`, isUrgent: true };
 
   const months = Math.floor(diffDays / 30.4375);
@@ -64,7 +66,13 @@ export default function Goals() {
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState("date_asc");
 
-  const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const todayStr = useMemo(() => {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  }, []);
 
   async function loadGoals() {
     try {

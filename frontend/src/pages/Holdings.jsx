@@ -205,14 +205,14 @@ export default function Holdings() {
 
         <article className="stat-card">
           <span className="stat-label">TOTAL HOLDINGS</span>
-          <strong>{holdings.length.toString().padStart(2, "0")}</strong>
+          <strong>{holdings.length}</strong>
           <span className="stat-caption">Individual instruments tracked</span>
           <span className="stat-watermark">◎</span>
         </article>
 
         <article className="stat-card">
           <span className="stat-label">ASSET CLASSES</span>
-          <strong>{assetTypesPresent.toString().padStart(2, "0")}</strong>
+          <strong>{assetTypesPresent}</strong>
           <span className="stat-caption">Active asset categories</span>
           <span className="stat-watermark">⌁</span>
         </article>
@@ -322,9 +322,9 @@ export default function Holdings() {
 
         {/* Right Column: Holdings List and Filters */}
         <section className="goal-list-section">
-          <div className="goals-controls-card">
+          <div className="goals-controls-card content-card">
             <div className="filter-controls-row">
-              <div className="search-box-wrap">
+              <div className="search-box">
                 <span className="search-icon">🔍</span>
                 <input
                   type="text"
@@ -332,9 +332,19 @@ export default function Holdings() {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                 />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    className="clear-search-btn"
+                    onClick={() => setSearchQuery("")}
+                    title="Clear search"
+                  >
+                    ×
+                  </button>
+                )}
               </div>
 
-              <div className="category-filter-pills">
+              <div className="filter-pills-row">
                 <button
                   type="button"
                   className={`filter-pill ${filterType === "all" ? "filter-pill-active" : ""}`}

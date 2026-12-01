@@ -33,10 +33,20 @@ def _not_found_as_http(fn, *args):
              responses={201: {"description": "Generated portfolio"}})
 def optimize_portfolio(data: PortfolioOptimizeRequest, user_id: int = Depends(get_current_user_id), db: Session = Depends(get_db)):
     try:
+        from services.portfolio_service import PortfolioOptimizationError
+    except ImportError:
+        PortfolioOptimizationError = ()  # type: ignore
+
+    try:
         return _service_function("optimize_portfolio")(
             db, user_id, data.investment_amount, data.optimization_mode
         )
-    except ValueError as exc:
+    except LookupError as exc:
+        raise HTTPException(
+            status_code=404,
+            detail="Please configure your risk profile before optimizing a portfolio.",
+        ) from exc
+    except (ValueError, PortfolioOptimizationError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 

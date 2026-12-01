@@ -77,7 +77,10 @@ def test_portfolio_routes_require_authentication(monkeypatch):
         assert response.status_code in (401, 403)
 
 
-def test_missing_portfolio_service_returns_service_unavailable(client):
+def test_missing_portfolio_service_returns_service_unavailable(client, monkeypatch):
+    from services import portfolio_service
+
+    monkeypatch.delattr(portfolio_service, "list_portfolios", raising=False)
     assert client.get("/api/v1/portfolios/").status_code == 503
 
 

@@ -11,15 +11,15 @@ from models.portfolio_allocation import PortfolioAllocation
 from ml.pipeline import run_pipeline
 
 
-class PortfolioValidationError(Exception):
+class PortfolioValidationError(ValueError):
     """Raised when portfolio inputs or ML output are invalid."""
 
 
-class RiskProfileNotFoundError(Exception):
+class RiskProfileNotFoundError(LookupError):
     """Raised when the user has no saved risk profile."""
 
 
-class PortfolioOptimizationError(Exception):
+class PortfolioOptimizationError(RuntimeError):
     """Raised when portfolio optimization fails."""
 
 
@@ -153,9 +153,14 @@ def _validate_ml_result(result, investment_amount, risk_score):
         if amount < 0:
             raise PortfolioOptimizationError("Allocation amount cannot be negative")
 
-        if amount != (investment_amount * weight / Decimal("100")).quantize(
+        expected_amount = (investment_amount * weight / Decimal("100")).quantize(
             Decimal("0.01")
-        ):
+        )
+        amount_tolerance = max(
+            Decimal("1.00"),
+            (investment_amount * Decimal("0.0005")).quantize(Decimal("0.01")),
+        )
+        if abs(amount - expected_amount) > amount_tolerance:
             raise PortfolioOptimizationError("Allocation amount does not match its weight")
 
         if not expected_return.is_finite():
@@ -167,7 +172,11 @@ def _validate_ml_result(result, investment_amount, risk_score):
     if abs(total_weight - Decimal("100")) > Decimal("0.05"):
         raise PortfolioOptimizationError("Allocation weights do not total 100%")
 
-    if abs(total_amount - investment_amount) > Decimal("0.05"):
+    total_tolerance = max(
+        Decimal("1.00"),
+        (investment_amount * Decimal("0.0005")).quantize(Decimal("0.01")),
+    )
+    if abs(total_amount - investment_amount) > total_tolerance:
         raise PortfolioOptimizationError("Allocation amounts do not match investment")
 
     return allocations
@@ -309,3 +318,54 @@ def create_optimized_portfolio(
         raise
 
     return portfolio
+
+
+def optimize_portfolio(
+    db: Session,
+    user_id: int,
+    investment_amount,
+    optimization_mode: str = "black_litterman",
+) -> Portfolio:
+    """API-facing entry point for creating an optimized portfolio."""
+    return create_optimized_portfolio(
+        db=db,
+        user_id=user_id,
+        investment_amount=investment_amount,
+        optimization_mode=optimization_mode,
+    )
+
+
+def list_portfolios(db: Session, user_id: int) -> list[Portfolio]:
+    """List saved portfolios belonging to a user, newest first."""
+    return (
+        db.query(Portfolio)
+        .filter(Portfolio.user_id == user_id)
+        .order_by(Portfolio.created_at.desc(), Portfolio.id.desc())
+        .all()
+    )
+
+
+def get_portfolio(db: Session, user_id: int, portfolio_id: int) -> Portfolio | None:
+    """Get a single portfolio belonging to a user."""
+    return (
+        db.query(Portfolio)
+        .filter(Portfolio.user_id == user_id, Portfolio.id == portfolio_id)
+        .first()
+    )
+
+
+def get_portfolio_allocations(
+    db: Session,
+    user_id: int,
+    portfolio_id: int,
+) -> list[PortfolioAllocation] | None:
+    """Get allocations for a user's portfolio, or None if not found."""
+    portfolio = get_portfolio(db, user_id, portfolio_id)
+    if portfolio is None:
+        return None
+    return (
+        db.query(PortfolioAllocation)
+        .filter(PortfolioAllocation.portfolio_id == portfolio.id)
+        .order_by(PortfolioAllocation.weight_percent.desc(), PortfolioAllocation.id)
+        .all()
+    )

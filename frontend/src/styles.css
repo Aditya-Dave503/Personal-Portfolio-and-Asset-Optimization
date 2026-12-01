@@ -1363,4 +1363,190 @@
   padding: 4px 8px;
   border-radius: 4px;
   font-size: 12px;
+  white-space: nowrap;
+}
+
+/* =========================================================
+   EDGE-CASE FIXES: LAYOUT, OVERFLOW, SPACING & HISTORY UI
+   ========================================================= */
+
+html,
+body,
+.app-shell {
+  overflow-x: hidden;
+  max-width: 100%;
+}
+
+/* Fix Landing hero card overlap with chart pill */
+.hero-art {
+  padding-top: 36px;
+}
+
+.art-card-top {
+  top: -10px;
+  right: 0;
+  z-index: 3;
+}
+
+/* 4-column holdings KPI grid on desktop */
+.holdings-stats-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.filter-controls-row {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.filter-controls-row .search-box {
+  width: 100%;
+  min-width: 0;
+}
+
+.form-actions-row {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.profile-actions-row {
+  flex-wrap: wrap;
+}
+
+/* Clean asset ticker chip & compact portfolio table */
+.asset-name-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.asset-code-chip {
+  display: inline-block;
+  align-self: flex-start;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+  letter-spacing: 0.4px;
+  color: #536858;
+  background: #f1f5ee;
+  border: 1px solid #dfe7dc;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.portfolio-results-stack .holdings-table th,
+.portfolio-results-stack .holdings-table td {
+  padding: 13px 12px;
+}
+
+.history-chips-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.history-chip {
+  text-align: left;
+  background: #f8faf6;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: all 0.2s ease;
+}
+
+.history-chip:hover {
+  border-color: #92b896;
+  background: #f3f9f0;
+}
+
+.history-chip-active {
+  border-color: var(--green);
+  background: #edf5ea;
+  box-shadow: 0 2px 8px rgba(49, 95, 69, 0.1);
+}
+
+.history-chip strong {
+  font-family: Manrope, sans-serif;
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.history-chip span {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--green);
+}
+
+.history-chip small {
+  font-size: 10px;
+  color: #6d7b6f;
+}
+
+@media (max-width: 1024px) {
+  .holdings-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 650px) {
+  .topbar {
+    flex-wrap: wrap;
+    padding: 14px 16px;
+    gap: 10px;
+  }
+
+  .nav-links {
+    width: 100%;
+    justify-content: flex-start;
+    gap: 10px 14px;
+  }
+
+  .nav-links a {
+    white-space: nowrap;
+  }
+
+  .holdings-stats-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .hero-art {
+    padding-top: 48px;
+    margin-inline: 0;
+    width: 100%;
+    overflow: hidden;
+  }
+
+  .art-orbit {
+    width: min(300px, 82vw);
+    height: min(300px, 82vw);
+  }
+
+  .orbit-two {
+    width: min(240px, 66vw);
+    height: min(240px, 66vw);
+  }
+
+  .art-card-top {
+    top: 4px;
+    right: 4px;
+    width: 140px;
+    padding: 10px 12px;
+  }
+
+  .art-card-bottom {
+    left: 4px;
+    bottom: 4px;
+  }
+
+  .portfolio-launcher-card {
+    position: static;
+  }
+
+  .mini-risk-stats {
+    grid-template-columns: 1fr;
+  }
 }

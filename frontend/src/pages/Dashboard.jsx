@@ -112,13 +112,20 @@ export default function Dashboard() {
     return acc;
   }, {});
 
-  // Determine risk profile style
+  // Determine risk profile style consistently with RiskProfile and ML engine
   let riskStyleName = "Not Set";
   if (risk) {
-    const horizon = Number(risk.investment_horizon_years || 5);
-    if (horizon <= 3) riskStyleName = "Conservative (Capital Preservation)";
-    else if (horizon <= 8) riskStyleName = "Moderate (Balanced Growth)";
-    else riskStyleName = "Aggressive (High Growth)";
+    const score = Number(risk.calculated_risk_score || 0);
+    if (score >= 1) {
+      if (score <= 3) riskStyleName = "Conservative (Wealth Preservation)";
+      else if (score <= 7) riskStyleName = "Balanced Compounding";
+      else riskStyleName = "Aggressive (High Growth)";
+    } else {
+      const horizon = Number(risk.investment_horizon_years || 5);
+      if (horizon <= 3) riskStyleName = "Conservative (Wealth Preservation)";
+      else if (horizon <= 8) riskStyleName = "Balanced Compounding";
+      else riskStyleName = "Aggressive (High Growth)";
+    }
   }
 
   return (
@@ -159,7 +166,7 @@ export default function Dashboard() {
 
             <article className="stat-card">
               <span className="stat-label">FINANCIAL GOALS</span>
-              <strong>{goals.length.toString().padStart(2, "0")}</strong>
+              <strong>{goals.length}</strong>
               <span className="stat-caption">Total Target: {formatMoney(totalTarget)}</span>
               <span className="stat-watermark">◎</span>
             </article>
@@ -198,7 +205,7 @@ export default function Dashboard() {
                 Optimize Portfolio <span>↗</span>
               </Link>
               <Link to="/holdings" className="button button-small button-quiet">
-                + Record Holding <span>+</span>
+                + Record Holding <span>↗</span>
               </Link>
               <Link to="/goals" className="button button-small button-quiet">
                 + Add Financial Goal <span>↗</span>

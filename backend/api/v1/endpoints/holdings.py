@@ -22,7 +22,10 @@ def _service_function(name):
              summary="Add a holding", description="Create a holding for the authenticated user.",
              responses={201: {"description": "Created holding"}})
 def create_holding(data: HoldingCreate, user_id: int = Depends(get_current_user_id), db: Session = Depends(get_db)):
-    return _service_function("create_holding")(db, user_id, data)
+    try:
+        return _service_function("create_holding")(db, user_id, data)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.get("/", response_model=list[HoldingRead], summary="List holdings")

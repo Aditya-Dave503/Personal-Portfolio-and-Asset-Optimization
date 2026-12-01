@@ -17,12 +17,32 @@ OPTIMIZER_SUPPORTED_ASSETS = {
 }
 
 
-class HoldingValidationError(Exception):
+_API_TO_ASSET = {
+    "STOCK": ("NIFTY_EQUITIES", "Equities"),
+    "MF": ("MUTUAL_FUNDS", "Mutual Funds"),
+    "GOLD": ("MCX_GOLD", "Precious Metals"),
+    "BOND": ("GOVT_10Y_GSEC", "Government Bonds"),
+}
+_CODE_TO_API = {code: api_type for api_type, (code, _) in _API_TO_ASSET.items()}
+
+
+class HoldingValidationError(ValueError):
     """Raised when holding data is invalid."""
 
 
-class HoldingNotFoundError(Exception):
+class HoldingNotFoundError(LookupError):
     """Raised when a holding does not exist for the specified user."""
+
+
+def _serialize_holding_for_api(holding: Holding) -> dict:
+    return {
+        "id": holding.id,
+        "user_id": holding.user_id,
+        "asset_type": _CODE_TO_API.get(holding.asset_code, "STOCK"),
+        "name": holding.instrument_name,
+        "units": holding.quantity,
+        "invested_value": holding.purchase_value,
+    }
 
 
 def is_optimizer_supported_asset(asset_code: str) -> bool:
@@ -106,18 +126,31 @@ def _validate_holding_data(data: dict) -> dict:
 def create_holding(
     db: Session,
     user_id: int,
+    data_payload=None,
     *,
-    asset_code: str,
-    asset_class: str,
-    instrument_name: str,
-    quantity,
-    purchase_value,
-    current_value,
-) -> Holding:
+    asset_code: str | None = None,
+    asset_class: str | None = None,
+    instrument_name: str | None = None,
+    quantity=None,
+    purchase_value=None,
+    current_value=None,
+) -> Holding | dict:
     """Create a holding belonging to a specific user."""
 
     if isinstance(user_id, bool) or not isinstance(user_id, int) or user_id <= 0:
         raise HoldingValidationError("Invalid user ID")
+
+    from_api = data_payload is not None
+    if from_api:
+        mapped_code, mapped_class = _API_TO_ASSET.get(
+            data_payload.asset_type, ("NIFTY_EQUITIES", "Equities")
+        )
+        asset_code = mapped_code
+        asset_class = mapped_class
+        instrument_name = data_payload.name
+        quantity = data_payload.units
+        purchase_value = data_payload.invested_value
+        current_value = data_payload.invested_value
 
     data = _validate_holding_data({
         "asset_code": asset_code,
@@ -138,7 +171,7 @@ def create_holding(
         db.rollback()
         raise
 
-    return holding
+    return _serialize_holding_for_api(holding) if from_api else holding
 
 
 def get_holdings(db: Session, user_id: int) -> list[Holding]:
@@ -150,6 +183,11 @@ def get_holdings(db: Session, user_id: int) -> list[Holding]:
         .order_by(Holding.id)
         .all()
     )
+
+
+def list_holdings(db: Session, user_id: int) -> list[dict]:
+    """List holdings formatted for the REST API schema."""
+    return [_serialize_holding_for_api(h) for h in get_holdings(db, user_id)]
 
 
 def get_holding(
@@ -173,14 +211,35 @@ def update_holding(
     db: Session,
     user_id: int,
     holding_id: int,
-    updates: dict,
-) -> Holding:
+    updates,
+) -> Holding | dict:
     """Update a holding only if it belongs to the user."""
 
     holding = get_holding(db, user_id, holding_id)
 
     if holding is None:
         raise HoldingNotFoundError("Holding not found")
+
+    from_api = hasattr(updates, "model_dump")
+    if from_api:
+        raw_updates = updates.model_dump(exclude_unset=True)
+        mapped_updates = {}
+        if "asset_type" in raw_updates:
+            mapped_code, mapped_class = _API_TO_ASSET.get(
+                raw_updates["asset_type"], ("NIFTY_EQUITIES", "Equities")
+            )
+            mapped_updates["asset_code"] = mapped_code
+            mapped_updates["asset_class"] = mapped_class
+        if "name" in raw_updates:
+            mapped_updates["instrument_name"] = raw_updates["name"]
+        if "units" in raw_updates:
+            mapped_updates["quantity"] = raw_updates["units"]
+        if "invested_value" in raw_updates:
+            mapped_updates["purchase_value"] = raw_updates["invested_value"]
+            mapped_updates["current_value"] = raw_updates["invested_value"]
+        updates_dict = mapped_updates
+    else:
+        updates_dict = updates
 
     allowed_fields = {
         "asset_code",
@@ -191,10 +250,10 @@ def update_holding(
         "current_value",
     }
 
-    if not isinstance(updates, dict) or not updates:
+    if not isinstance(updates_dict, dict) or not updates_dict:
         raise HoldingValidationError("No valid update data provided")
 
-    if not set(updates).issubset(allowed_fields):
+    if not set(updates_dict).issubset(allowed_fields):
         raise HoldingValidationError("Unsupported update fields")
 
     current_data = {
@@ -202,7 +261,7 @@ def update_holding(
         for field in allowed_fields
     }
 
-    current_data.update(updates)
+    current_data.update(updates_dict)
 
     validated_data = _validate_holding_data(current_data)
 
@@ -216,7 +275,7 @@ def update_holding(
         db.rollback()
         raise
 
-    return holding
+    return _serialize_holding_for_api(holding) if from_api else holding
 
 
 def delete_holding(

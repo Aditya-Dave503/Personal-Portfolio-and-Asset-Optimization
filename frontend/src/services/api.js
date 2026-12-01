@@ -74,6 +74,8 @@ export const riskApi = {
   getMine: (token) => apiRequest("/api/v1/risk-profiles/me", { token }),
   create: (token, profile) =>
     apiRequest("/api/v1/risk-profiles/", { method: "POST", token, body: profile }),
+  update: (token, profile) =>
+    apiRequest("/api/v1/risk-profiles/me", { method: "PUT", token, body: profile }),
 };
 
 export const holdingsApi = {

@@ -5,11 +5,13 @@ from core.database import get_db
 from core.security import get_current_user_id
 from schemas.risk_profile import (
     RiskProfileCreate,
-    RiskProfileResponse
+    RiskProfileResponse,
+    RiskProfileUpdate,
 )
 from services.risk_profile_service import (
     create_risk_profile,
-    get_risk_profile
+    get_risk_profile,
+    update_risk_profile,
 )
 
 
@@ -53,6 +55,26 @@ def get_my_profile(
     db: Session = Depends(get_db)
 ):
     profile = get_risk_profile(db, user_id)
+
+    if profile is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Risk profile not found"
+        )
+
+    return profile
+
+
+@router.put(
+    "/me",
+    response_model=RiskProfileResponse
+)
+def update_my_profile(
+    profile_data: RiskProfileUpdate,
+    user_id: int = Depends(get_current_user_id),
+    db: Session = Depends(get_db)
+):
+    profile = update_risk_profile(db, user_id, profile_data)
 
     if profile is None:
         raise HTTPException(

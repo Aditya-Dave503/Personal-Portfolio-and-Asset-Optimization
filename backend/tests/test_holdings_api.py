@@ -67,5 +67,8 @@ def test_holding_routes_require_authentication(monkeypatch):
         assert client.get("/api/v1/holdings/").status_code in (401, 403)
 
 
-def test_missing_holding_service_returns_service_unavailable(client):
+def test_missing_holding_service_returns_service_unavailable(client, monkeypatch):
+    from services import holding_service
+
+    monkeypatch.delattr(holding_service, "list_holdings", raising=False)
     assert client.get("/api/v1/holdings/").status_code == 503

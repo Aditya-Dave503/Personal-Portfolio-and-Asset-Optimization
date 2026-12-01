@@ -8,11 +8,16 @@ export default function Login() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(location.state?.registeredEmail || "");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState(
+    location.state?.registeredEmail
+      ? "Account created successfully! Please sign in to continue."
+      : ""
+  );
 
   const { login } = useAuth();
 
@@ -58,6 +63,10 @@ export default function Login() {
           <p className="muted">
             Enter your email and password to access your dashboard.
           </p>
+
+          <Notice type="success" onClose={() => setNotice("")}>
+            {notice}
+          </Notice>
 
           <Notice type="error" onClose={() => setError("")}>
             {error}

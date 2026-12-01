@@ -185,6 +185,7 @@ export default function Portfolio() {
       });
 
       setActivePortfolio(result);
+      setServiceNotice("");
       setSuccess("Portfolio optimization generated and persisted successfully!");
 
       // Fetch newly generated allocations
@@ -320,8 +321,9 @@ export default function Portfolio() {
                 <span>₹</span>
                 <input
                   type="number"
-                  step="1000"
+                  step="any"
                   min="1000"
+                  max="9999999999.99"
                   value={investmentAmount}
                   onChange={(e) => setInvestmentAmount(e.target.value)}
                   placeholder="e.g. 500000"
@@ -412,7 +414,7 @@ export default function Portfolio() {
                   <div className="metric-box">
                     <span className="metric-label">ANNUAL VOLATILITY</span>
                     <strong>{formatPercent(activePortfolio.expected_annual_volatility_pct)}</strong>
-                    <span className="metric-sub">Standard deviation ($\sigma$)</span>
+                    <span className="metric-sub">Standard deviation (σ)</span>
                   </div>
 
                   <div className="metric-box">
@@ -506,9 +508,9 @@ export default function Portfolio() {
                                 <span className="holding-icon" style={{ color: meta.color }}>
                                   {meta.icon}
                                 </span>
-                                <div>
+                                <div className="asset-name-stack">
                                   <strong>{meta.name}</strong>
-                                  <small className="tiny-muted">{alloc.asset_code}</small>
+                                  <span className="asset-code-chip">{alloc.asset_code}</span>
                                 </div>
                               </div>
                             </td>
@@ -548,6 +550,41 @@ export default function Portfolio() {
                 Configure your capital amount and select an optimization mode on the left to generate
                 your personalized asset distribution.
               </p>
+            </div>
+          )}
+
+          {!loadingHistory && history.length > 0 && (
+            <div className="content-card">
+              <div className="card-heading">
+                <div>
+                  <span className="eyebrow">SAVED RUNS</span>
+                  <h2>Optimization History</h2>
+                </div>
+                <span className="count-pill">{history.length} saved</span>
+              </div>
+              <div className="history-chips-list">
+                {history.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`history-chip ${activePortfolio?.id === item.id ? "history-chip-active" : ""}`}
+                    onClick={() => loadPortfolioDetails(item.id)}
+                  >
+                    <strong>{formatMoney(item.investment_amount)}</strong>
+                    <span>
+                      {OPTIMIZATION_MODES.find((m) => m.value === item.optimization_mode)?.label ||
+                        item.optimization_mode}
+                    </span>
+                    <small>
+                      {item.expected_annual_return_pct != null
+                        ? `${Number(item.expected_annual_return_pct).toFixed(2)}% ret · Sharpe ${Number(
+                            item.sharpe_ratio || 0
+                          ).toFixed(2)}`
+                        : `Portfolio #${item.id}`}
+                    </small>
+                  </button>
+                ))}
+              </div>
             </div>
           )}
         </div>

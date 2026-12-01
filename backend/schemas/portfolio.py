@@ -27,9 +27,13 @@ class PortfolioOptimizeRequest(BaseModel):
 class PortfolioAllocationRead(BaseModel):
     id: int
     portfolio_id: int
-    asset_type: AssetType
-    weight: Decimal = Field(ge=0, le=1, max_digits=8, decimal_places=6)
-    amount: Decimal = Field(ge=0, max_digits=14, decimal_places=2)
+    asset_code: AssetType | str
+    asset_name: str | None = None
+    category: str | None = None
+    risk_level: str | None = None
+    weight_percent: Decimal = Field(ge=0, le=100)
+    allocated_amount: Decimal = Field(ge=0)
+    ml_expected_annual_return_pct: Decimal | None = None
 
     model_config = {"from_attributes": True}
 
@@ -39,10 +43,21 @@ class PortfolioRead(BaseModel):
     user_id: int
     investment_amount: Decimal = Field(gt=0)
     optimization_mode: OptimizationMode
-    expected_return: Decimal | None = None
+    risk_score: int | None = None
+    ml_status: str | None = None
+    method: str | None = None
+    expected_annual_return_pct: Decimal | None = None
+    expected_annual_volatility_pct: Decimal | None = None
     sharpe_ratio: Decimal | None = None
+    value_at_risk_1m_95pct: Decimal | None = None
+    value_at_risk_1m_99pct: Decimal | None = None
+    conditional_var_1m_95pct: Decimal | None = None
+    var_99_constraint_status: str | None = None
+    created_at: datetime | None = None
+    # Legacy optional fields kept for compatibility with existing test mocks
+    expected_return: Decimal | None = None
     value_at_risk: Decimal | None = None
-    generated_at: datetime
+    generated_at: datetime | None = None
 
     model_config = {"from_attributes": True}
 

@@ -16,11 +16,7 @@ class RiskScoringError(Exception):
     """Raised when ML risk scoring fails or returns an invalid score."""
 
 
-def create_risk_profile(
-    db: Session,
-    user_id: int,
-    profile_data: RiskProfileCreate
-):
+def _validate_and_score(user_id: int, profile_data: RiskProfileCreate):
     # Validate user ID
     if isinstance(user_id, bool) or not isinstance(user_id, int) or user_id <= 0:
         raise RiskProfileValidationError("Invalid user ID")
@@ -65,6 +61,16 @@ def create_risk_profile(
             "ML model returned an invalid risk score"
         )
 
+    return horizon, max_loss, risk_score
+
+
+def create_risk_profile(
+    db: Session,
+    user_id: int,
+    profile_data: RiskProfileCreate
+):
+    horizon, max_loss, risk_score = _validate_and_score(user_id, profile_data)
+
     # Save profile and score
     profile = RiskProfile(
         user_id=user_id,
@@ -75,6 +81,31 @@ def create_risk_profile(
 
     try:
         db.add(profile)
+        db.commit()
+        db.refresh(profile)
+    except Exception:
+        db.rollback()
+        raise
+
+    return profile
+
+
+def update_risk_profile(
+    db: Session,
+    user_id: int,
+    profile_data: RiskProfileCreate
+):
+    profile = get_risk_profile(db, user_id)
+    if profile is None:
+        return None
+
+    horizon, max_loss, risk_score = _validate_and_score(user_id, profile_data)
+
+    profile.max_loss_amount = max_loss
+    profile.investment_horizon_years = horizon
+    profile.calculated_risk_score = risk_score
+
+    try:
         db.commit()
         db.refresh(profile)
     except Exception:

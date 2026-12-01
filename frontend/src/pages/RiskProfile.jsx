@@ -62,6 +62,7 @@ const HORIZON_PRESETS = [1, 3, 5, 7, 10, 15, 20, 25];
 export default function RiskProfile() {
   const { token } = useAuth();
   const [profile, setProfile] = useState(null);
+  const [editing, setEditing] = useState(false);
   const [maxLoss, setMaxLoss] = useState("");
   const [horizon, setHorizon] = useState("5");
   const [loading, setLoading] = useState(true);
@@ -107,23 +108,35 @@ export default function RiskProfile() {
     const lossAmountNum = Number(maxLoss);
     const horizonNum = Number(horizon);
 
-    if (!lossAmountNum || lossAmountNum <= 0) {
+    if (!lossAmountNum || !Number.isFinite(lossAmountNum) || lossAmountNum <= 0) {
       setError("Please enter a valid loss tolerance amount greater than zero.");
       return;
     }
-    if (!horizonNum || horizonNum < 1) {
-      setError("Investment horizon must be at least 1 year.");
+    if (lossAmountNum > 9999999999.99) {
+      setError("Maximum acceptable loss amount cannot exceed ₹9,99,99,99,999.99.");
+      return;
+    }
+    if (!horizonNum || horizonNum < 1 || horizonNum > 100) {
+      setError("Investment horizon must be between 1 and 100 years.");
       return;
     }
 
     setBusy(true);
     try {
-      const result = await riskApi.create(token, {
+      const payload = {
         max_loss_amount: lossAmountNum,
         investment_horizon_years: horizonNum,
-      });
+      };
+      const result = profile
+        ? await riskApi.update(token, payload)
+        : await riskApi.create(token, payload);
       setProfile(result);
-      setSuccess("Your risk profile preferences have been successfully saved.");
+      setEditing(false);
+      setSuccess(
+        profile
+          ? "Your risk profile preferences have been updated."
+          : "Your risk profile preferences have been successfully saved."
+      );
     } catch (e) {
       if (e.status === 409) {
         setError(
@@ -172,7 +185,7 @@ export default function RiskProfile() {
 
       <div className="risk-content-grid">
         {/* Main Profile View / Creation Card */}
-        {profile ? (
+        {profile && !editing ? (
           <div className="profile-result content-card">
             <div className="result-top">
               <span className="result-icon">⌁</span>
@@ -231,7 +244,20 @@ export default function RiskProfile() {
             </div>
 
             <div className="profile-actions-row">
-              <Link to="/portfolio" className="button">
+              <button
+                type="button"
+                className="button"
+                onClick={() => {
+                  setMaxLoss(String(profile.max_loss_amount ?? ""));
+                  setHorizon(String(profile.investment_horizon_years ?? "5"));
+                  setError("");
+                  setSuccess("");
+                  setEditing(true);
+                }}
+              >
+                Edit Preferences <span>✎</span>
+              </button>
+              <Link to="/portfolio" className="button button-quiet">
                 Launch Portfolio Optimizer <span>↗</span>
               </Link>
               <Link to="/holdings" className="button button-quiet">
@@ -267,6 +293,7 @@ export default function RiskProfile() {
                   <input
                     type="number"
                     min="1"
+                    max="9999999999.99"
                     step="0.01"
                     value={maxLoss}
                     onChange={(e) => setMaxLoss(e.target.value)}
@@ -318,9 +345,27 @@ export default function RiskProfile() {
                 </p>
               </div>
 
-              <button className="button button-full" disabled={busy} type="submit">
-                {busy ? "Saving Profile…" : "Save Risk Profile"} <span>↗</span>
-              </button>
+              <div className="form-actions-row">
+                <button className="button button-full" disabled={busy} type="submit">
+                  {busy
+                    ? "Saving Profile…"
+                    : editing
+                    ? "Update Risk Profile"
+                    : "Save Risk Profile"} <span>↗</span>
+                </button>
+                {editing && (
+                  <button
+                    type="button"
+                    className="button button-quiet button-full"
+                    onClick={() => {
+                      setEditing(false);
+                      setError("");
+                    }}
+                  >
+                    Cancel Editing
+                  </button>
+                )}
+              </div>
             </form>
           </div>
         )}

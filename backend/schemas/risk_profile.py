@@ -2,8 +2,13 @@ from pydantic import BaseModel, Field
 
 
 class RiskProfileCreate(BaseModel):
-    max_loss_amount: float = Field(gt=0)
-    investment_horizon_years: int = Field(gt=0)
+    max_loss_amount: float = Field(gt=0, le=9999999999.99)
+    investment_horizon_years: int = Field(gt=0, le=100)
+
+
+class RiskProfileUpdate(BaseModel):
+    max_loss_amount: float = Field(gt=0, le=9999999999.99)
+    investment_horizon_years: int = Field(gt=0, le=100)
 
 
 class RiskProfileResponse(BaseModel):
