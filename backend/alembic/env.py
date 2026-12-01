@@ -6,7 +6,7 @@ from sqlalchemy import pool
 from alembic import context
 
 from core.config import settings
-from core.database import Base
+from core.database import Base, normalize_database_url
 from models import User, RiskProfile, Goal
 
 config = context.config
@@ -19,7 +19,7 @@ target_metadata = Base.metadata
 
 
 def run_migrations_offline() -> None:
-    url = settings.DATABASE_URL
+    url = normalize_database_url(settings.DATABASE_URL)
 
     context.configure(
         url=url,
@@ -35,7 +35,7 @@ def run_migrations_offline() -> None:
 def run_migrations_online() -> None:
     configuration = config.get_section(config.config_ini_section)
 
-    configuration["sqlalchemy.url"] = settings.DATABASE_URL
+    configuration["sqlalchemy.url"] = normalize_database_url(settings.DATABASE_URL)
 
     connectable = engine_from_config(
         configuration,
