@@ -122,6 +122,10 @@ def train_asset_model(
     # Calibrate gap and splits to ensure sklearn's strict feasibility condition:
     # n_samples - gap - (test_size * n_splits) > 0
     n_samples = len(X)
+    if n_samples < 6:
+        raise ValueError(
+            f"Insufficient valid observations ({n_samples}) after feature/target window alignment."
+        )
     effective_splits = max(2, min(n_splits, 5))
     while effective_splits > 2 and (n_samples // (effective_splits + 1)) < 5:
         effective_splits -= 1

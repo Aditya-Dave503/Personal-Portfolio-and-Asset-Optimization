@@ -40,7 +40,10 @@ def resolve_data_directory(custom_path: Optional[str] = None) -> Path:
 
     for candidate in POSSIBLE_DATA_DIRS:
         try:
-            if candidate.exists() and (candidate / "equity_daily_returns_nifty50.csv").exists():
+            csv_path = candidate / "equity_daily_returns_nifty50.csv"
+            if candidate.exists() and csv_path.exists():
+                with open(csv_path, "rb"):
+                    pass
                 return candidate
         except (PermissionError, OSError):
             continue
