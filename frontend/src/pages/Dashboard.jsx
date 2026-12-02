@@ -101,6 +101,11 @@ export default function Dashboard() {
     (sum, h) => sum + Number(h.current_value ?? h.purchase_value ?? 0),
     0
   );
+  const totalHoldingsPurchase = holdings.reduce(
+    (sum, h) => sum + Number(h.purchase_value ?? 0),
+    0
+  );
+  const totalHoldingsPnL = totalHoldingsCurrent - totalHoldingsPurchase;
   const userName = user?.email ? user.email.split("@")[0] : "Investor";
 
   // Find nearest upcoming goal
@@ -163,7 +168,11 @@ export default function Dashboard() {
             <article className="stat-card stat-primary">
               <span className="stat-label">RECORDED HOLDINGS</span>
               <strong>{formatMoney(totalHoldingsCurrent)}</strong>
-              <span className="stat-caption">{holdings.length} asset(s) tracked in portfolio</span>
+              <span className="stat-caption">
+                {holdings.length} asset(s) tracked
+                {holdings.length > 0 &&
+                  ` · P&L ${totalHoldingsPnL >= 0 ? "+" : ""}${formatMoney(totalHoldingsPnL)}`}
+              </span>
               <span className="stat-watermark">₹</span>
             </article>
 
@@ -181,7 +190,7 @@ export default function Dashboard() {
               </strong>
               <span className="stat-caption">
                 {latestPortfolio
-                  ? `${latestPortfolio.expected_annual_return_pct}% Exp. Return · Sharpe ${Number(latestPortfolio.sharpe_ratio || 0).toFixed(2)}`
+                  ? `${Number(latestPortfolio.expected_annual_return_pct || 0).toFixed(2)}% Exp. Return · Sharpe ${Number(latestPortfolio.sharpe_ratio || 0).toFixed(2)}`
                   : "Run optimizer to get asset allocation"}
               </span>
               <span className="stat-watermark">↗</span>
@@ -194,7 +203,11 @@ export default function Dashboard() {
               </strong>
               <span className="stat-caption">
                 {risk
-                  ? `${risk.investment_horizon_years}-Yr Horizon · Max Loss ${formatMoney(risk.max_loss_amount)}`
+                  ? `${risk.investment_horizon_years}-Yr Horizon · Max Loss ${formatMoney(risk.max_loss_amount)}${
+                      risk.max_loss_percentage != null
+                        ? ` (${Number(risk.max_loss_percentage).toFixed(1)}%)`
+                        : ""
+                    }`
                   : "Required to personalize asset allocation"}
               </span>
               <span className="stat-watermark">⌁</span>
@@ -242,7 +255,20 @@ export default function Dashboard() {
               </div>
 
               {goals.length > 0 ? (
-                <div className="goal-preview-list">
+                <>
+                  {nearestGoal && (
+                    <div className="nearest-goal-strip">
+                      <div>
+                        <span className="eyebrow">NEXT UPCOMING MILESTONE</span>
+                        <strong>{nearestGoal.name}</strong>
+                      </div>
+                      <div className="nearest-goal-meta">
+                        <strong>{formatMoney(nearestGoal.target_amount)}</strong>
+                        <span>{getRelativeTimeDescription(nearestGoal.target_date)}</span>
+                      </div>
+                    </div>
+                  )}
+                  <div className="goal-preview-list">
                   {goals.slice(0, 5).map((goal) => (
                     <div className="goal-preview" key={goal.id}>
                       <span className={`goal-avatar goal-avatar-${goal.category}`}>
@@ -273,7 +299,8 @@ export default function Dashboard() {
                       <Link to="/goals">+ {goals.length - 5} more goal(s) in your full plan →</Link>
                     </div>
                   )}
-                </div>
+                  </div>
+                </>
               ) : (
                 <div className="empty-state">
                   <span className="empty-icon">◎</span>
@@ -296,7 +323,11 @@ export default function Dashboard() {
                 <h2>{risk ? "Risk preferences in place" : "Set your comfort zone"}</h2>
                 <p>
                   {risk
-                    ? `Configured for an investment runway of ${risk.investment_horizon_years} years with a maximum loss tolerance of ${formatMoney(risk.max_loss_amount)}.`
+                    ? `Configured for an investment runway of ${risk.investment_horizon_years} years with a maximum loss tolerance of ${formatMoney(risk.max_loss_amount)}${
+                        risk.max_loss_percentage != null
+                          ? ` (${Number(risk.max_loss_percentage).toFixed(2)}%)`
+                          : ""
+                      }.`
                     : "Specify how much market volatility you can comfortably tolerate so your portfolio asset allocation stays aligned with your goals."}
                 </p>
                 <Link className="text-link" to="/risk-profile">

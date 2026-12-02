@@ -73,6 +73,10 @@ export async function apiRequest(
   return data;
 }
 
+export const healthApi = {
+  check: () => apiRequest("/health", { timeoutMs: 8000 }),
+};
+
 export const authApi = {
   register: (email, password) =>
     apiRequest("/api/v1/auth/register", { method: "POST", body: { email, password } }),

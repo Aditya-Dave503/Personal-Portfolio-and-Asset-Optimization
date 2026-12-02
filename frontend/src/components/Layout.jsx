@@ -1,16 +1,55 @@
+import { useEffect, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
+import { healthApi } from "../services/api.js";
 
 export default function Layout({ children }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const [apiStatus, setApiStatus] = useState("checking");
+
+  useEffect(() => {
+    let active = true;
+    healthApi
+      .check()
+      .then((res) => {
+        if (active) setApiStatus(res?.status === "healthy" ? "online" : "offline");
+      })
+      .catch(() => {
+        if (active) setApiStatus("offline");
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  function recheckHealth() {
+    setApiStatus("checking");
+    healthApi
+      .check()
+      .then((res) => setApiStatus(res?.status === "healthy" ? "online" : "offline"))
+      .catch(() => setApiStatus("offline"));
+  }
 
   return (
     <div className="app-shell">
       <header className="topbar">
-        <Link to="/" className="brand">
-          <span className="brand-mark">o</span> optiwealth
-        </Link>
+        <div className="brand-group">
+          <Link to="/" className="brand">
+            <span className="brand-mark">o</span> optiwealth
+          </Link>
+          {apiStatus !== "checking" && (
+            <button
+              type="button"
+              onClick={recheckHealth}
+              className={`status-pill ${apiStatus === "online" ? "status-online" : "status-offline"}`}
+              title="Click to re-check backend API health"
+            >
+              <span className="status-indicator-dot" />
+              {apiStatus === "online" ? "API Live" : "API Offline"}
+            </button>
+          )}
+        </div>
 
         <nav className="nav-links" aria-label="Main navigation">
           {user ? (

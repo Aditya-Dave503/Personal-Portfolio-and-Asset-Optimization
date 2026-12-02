@@ -80,7 +80,23 @@ export default function Holdings() {
   }
 
   useEffect(() => {
-    loadHoldings();
+    let active = true;
+    setLoading(true);
+    setError("");
+    holdingsApi
+      .list(token)
+      .then((data) => {
+        if (active) setHoldings(Array.isArray(data) ? data : []);
+      })
+      .catch((err) => {
+        if (active) setError(err.message);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [token]);
 
   function handlePresetSelect(code) {
@@ -210,6 +226,11 @@ export default function Holdings() {
     () => new Set(holdings.map((h) => h.asset_code)).size,
     [holdings]
   );
+
+  const customAssetCodes = useMemo(() => {
+    const presetCodes = new Set(ASSET_PRESETS.map((p) => p.code));
+    return [...new Set(holdings.map((h) => h.asset_code).filter((c) => c && !presetCodes.has(c)))].sort();
+  }, [holdings]);
 
   const filteredHoldings = useMemo(() => {
     return holdings.filter((item) => {
@@ -455,6 +476,19 @@ export default function Holdings() {
                     </button>
                   );
                 })}
+                {customAssetCodes.map((code) => {
+                  const count = holdings.filter((h) => h.asset_code === code).length;
+                  return (
+                    <button
+                      type="button"
+                      key={code}
+                      className={`filter-pill ${filterCode === code ? "filter-pill-active" : ""}`}
+                      onClick={() => setFilterCode(code)}
+                    >
+                      • {code} ({count})
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -473,6 +507,7 @@ export default function Holdings() {
                     <th>Quantity</th>
                     <th>Purchase Value</th>
                     <th>Current Value</th>
+                    <th>Gain / Loss</th>
                     <th style={{ textAlign: "right" }}>Actions</th>
                   </tr>
                 </thead>
@@ -485,6 +520,8 @@ export default function Holdings() {
                     const qtyVal = Number(h.quantity || 0);
                     const purchaseVal = Number(h.purchase_value || 0);
                     const currentVal = Number(h.current_value || 0);
+                    const pnlVal = currentVal - purchaseVal;
+                    const pnlPct = purchaseVal > 0 ? (pnlVal / purchaseVal) * 100 : null;
 
                     return (
                       <tr key={h.id} className={editingId === h.id ? "row-highlight" : ""}>
@@ -510,6 +547,20 @@ export default function Holdings() {
                         </td>
                         <td>
                           <strong className="holding-val-text">{formatMoney(currentVal)}</strong>
+                        </td>
+                        <td>
+                          <div className={pnlVal >= 0 ? "pnl-positive" : "pnl-negative"}>
+                            <strong>
+                              {pnlVal >= 0 ? "+" : ""}
+                              {formatMoney(pnlVal)}
+                            </strong>
+                            {pnlPct !== null && (
+                              <small className="pnl-pct">
+                                {pnlPct >= 0 ? "+" : ""}
+                                {pnlPct.toFixed(2)}%
+                              </small>
+                            )}
+                          </div>
                         </td>
                         <td style={{ textAlign: "right" }}>
                           <div className="action-btns-cell">

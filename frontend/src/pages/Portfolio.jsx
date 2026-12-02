@@ -65,6 +65,17 @@ function formatPercent(val) {
   return `${Number(val).toFixed(2)}%`;
 }
 
+function formatDateTime(isoStr) {
+  if (!isoStr) return "";
+  const d = new Date(isoStr);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
 export default function Portfolio() {
   const { token } = useAuth();
   const [searchParams] = useSearchParams();
@@ -293,12 +304,14 @@ export default function Portfolio() {
               )}
             </label>
 
-            <label>
-              Optimization Methodology
-              <div className="optimization-mode-picker">
+            <div className="field-block">
+              <span className="field-block-label">Optimization Methodology</span>
+              <div className="optimization-mode-picker" role="group" aria-label="Optimization Methodology">
                 {OPTIMIZATION_MODES.map((mode) => (
-                  <div
+                  <button
+                    type="button"
                     key={mode.value}
+                    aria-pressed={optimizationMode === mode.value}
                     className={`mode-option-card ${optimizationMode === mode.value ? "mode-option-active" : ""}`}
                     onClick={() => setOptimizationMode(mode.value)}
                   >
@@ -307,10 +320,10 @@ export default function Portfolio() {
                       <span className="mode-badge">{mode.badge}</span>
                     </div>
                     <p className="tiny-muted">{mode.desc}</p>
-                  </div>
+                  </button>
                 ))}
               </div>
-            </label>
+            </div>
 
             <button
               className="button button-full"
@@ -355,7 +368,8 @@ export default function Portfolio() {
                 >
                   {history.map((item) => (
                     <option key={item.id} value={item.id}>
-                      #{item.id} · {item.optimization_mode} · {formatMoney(item.investment_amount)} (Score {item.risk_score}/10)
+                      #{item.id} · {item.optimization_mode} · {formatMoney(item.investment_amount)} (Score {item.risk_score}/10
+                      {item.created_at ? ` · ${formatDateTime(item.created_at)}` : ""})
                     </option>
                   ))}
                 </select>
@@ -378,7 +392,12 @@ export default function Portfolio() {
                   <div>
                     <span className="eyebrow">ML OPTIMIZATION METRICS</span>
                     <h2>Risk &amp; Return Projections</h2>
-                    <p className="tiny-muted">{activePortfolio.method}</p>
+                    <p className="tiny-muted">
+                      {activePortfolio.method}
+                      {activePortfolio.created_at && (
+                        <> · Generated {formatDateTime(activePortfolio.created_at)}</>
+                      )}
+                    </p>
                   </div>
                   <span className="opt-mode-tag">
                     {OPTIMIZATION_MODES.find((m) => m.value === activePortfolio.optimization_mode)?.label ||
@@ -414,6 +433,8 @@ export default function Portfolio() {
                     <strong>{formatPercent(activePortfolio.value_at_risk_1m_99pct)}</strong>
                     <span className="metric-sub">
                       95% VaR: {formatPercent(activePortfolio.value_at_risk_1m_95pct)}
+                      {activePortfolio.conditional_var_1m_95pct != null &&
+                        ` · 95% CVaR: ${formatPercent(activePortfolio.conditional_var_1m_95pct)}`}
                     </span>
                   </div>
                 </div>
@@ -502,6 +523,9 @@ export default function Portfolio() {
                               <span className="asset-badge badge-default">
                                 {alloc.category || meta.category}
                               </span>
+                              {alloc.risk_level && (
+                                <small className="risk-level-sub">{alloc.risk_level}</small>
+                              )}
                             </td>
                             <td>
                               <div className="weight-display">
