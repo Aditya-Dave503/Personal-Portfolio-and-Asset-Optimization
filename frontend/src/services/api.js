@@ -73,6 +73,10 @@ export async function apiRequest(
   return data;
 }
 
+export const healthApi = {
+  check: () => apiRequest("/health", { timeoutMs: 8000 }),
+};
+
 export const authApi = {
   register: (email, password) =>
     apiRequest("/api/v1/auth/register", { method: "POST", body: { email, password } }),
@@ -125,4 +129,36 @@ export const portfoliosApi = {
     apiRequest(`/api/v1/portfolios/${id}/allocations`, { token }),
   compare: (token, id) =>
     apiRequest(`/api/v1/portfolios/${id}/comparison`, { token }),
+};
+
+export const analyticsApi = {
+  getMarketOutlook: (token) =>
+    apiRequest("/api/v1/analytics/market-outlook", {
+      token,
+      timeoutMs: OPTIMIZATION_TIMEOUT_MS,
+    }),
+  simulateGoal: (token, payload) =>
+    apiRequest("/api/v1/analytics/goals/simulate", {
+      method: "POST",
+      token,
+      timeoutMs: OPTIMIZATION_TIMEOUT_MS,
+      body: payload,
+    }),
+  getPortfolioInsights: (token, portfolioId, cpiInflationRatePct = 5.5) =>
+    apiRequest(
+      `/api/v1/analytics/portfolios/${portfolioId}/insights?cpi_inflation_rate_pct=${encodeURIComponent(
+        cpiInflationRatePct
+      )}`,
+      {
+        token,
+        timeoutMs: OPTIMIZATION_TIMEOUT_MS,
+      }
+    ),
+  getPortfolioRebalance: (token, portfolioId, thresholdPct = 5.0) =>
+    apiRequest(
+      `/api/v1/analytics/portfolios/${portfolioId}/rebalance?threshold_pct=${encodeURIComponent(
+        thresholdPct
+      )}`,
+      { token }
+    ),
 };

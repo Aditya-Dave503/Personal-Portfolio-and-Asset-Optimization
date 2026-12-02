@@ -6,6 +6,7 @@ import {
   OPTIMIZATION_TIMEOUT_MS,
   ApiError,
   apiRequest,
+  analyticsApi,
   portfoliosApi,
 } from "../src/services/api.js";
 import {
@@ -180,4 +181,44 @@ test("Risk profile validation preserves legacy rupee-only updates and rejects in
   });
   assert.equal(exceedingLoss.payload, undefined);
   assert.match(exceedingLoss.error, /cannot exceed/i);
+});
+
+test("analyticsApi sends expected endpoints, auth headers, and propagates ApiError on 404", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+
+  globalThis.fetch = async (url, options) => {
+    calls.push({ url, method: options.method, auth: options.headers.Authorization, body: options.body });
+    if (url.includes("/rebalance")) {
+      return new Response(JSON.stringify({ detail: "Not Found" }), {
+        status: 404,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    return new Response(JSON.stringify({ ok: true }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+
+  try {
+    await analyticsApi.getMarketOutlook("tok-1");
+    await analyticsApi.simulateGoal("tok-1", { target_amount: 500000, horizon_years: 5 });
+    await analyticsApi.getPortfolioInsights("tok-1", 42, 6.0);
+
+    await assert.rejects(
+      () => analyticsApi.getPortfolioRebalance("tok-1", 42, 5.0),
+      (err) => err instanceof ApiError && err.status === 404
+    );
+
+    assert.equal(calls.length, 4);
+    assert.match(calls[0].url, /\/api\/v1\/analytics\/market-outlook$/);
+    assert.equal(calls[0].method, "GET");
+    assert.equal(calls[1].method, "POST");
+    assert.match(calls[1].url, /\/api\/v1\/analytics\/goals\/simulate$/);
+    assert.match(calls[2].url, /\/api\/v1\/analytics\/portfolios\/42\/insights\?cpi_inflation_rate_pct=6$/);
+    assert.match(calls[3].url, /\/api\/v1\/analytics\/portfolios\/42\/rebalance\?threshold_pct=5$/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

@@ -394,20 +394,40 @@ export default function RiskProfile() {
               </label>
 
               <label>
-                Investment Time Horizon
+                Investment Time Horizon (Years)
                 <span className="label-help">
                   How many years do you plan to remain invested before withdrawing?
                 </span>
-                <div className="select-wrap">
-                  <select value={horizon} onChange={(e) => setHorizon(e.target.value)} required>
-                    {HORIZON_PRESETS.map((yr) => (
-                      <option key={yr} value={yr}>
-                        {yr} {yr === 1 ? "year" : "years"} ({yr <= 3 ? "Short-term" : yr <= 7 ? "Medium-term" : "Long-term"})
-                      </option>
-                    ))}
-                  </select>
+                <div className="input-with-prefix">
+                  <span>Yrs</span>
+                  <input
+                    type="number"
+                    min="1"
+                    max="50"
+                    step="1"
+                    value={horizon}
+                    onChange={(e) => setHorizon(e.target.value)}
+                    placeholder="e.g. 5"
+                    required
+                  />
                 </div>
               </label>
+
+              <div className="presets-container">
+                <span className="presets-label">Quick horizon:</span>
+                <div className="preset-chips">
+                  {HORIZON_PRESETS.map((yr) => (
+                    <button
+                      type="button"
+                      key={yr}
+                      className={`preset-chip ${Number(horizon) === yr ? "preset-chip-active" : ""}`}
+                      onClick={() => setHorizon(String(yr))}
+                    >
+                      {yr} {yr === 1 ? "yr" : "yrs"}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
               <div className="form-note">
                 <span>ⓘ</span>
@@ -446,11 +466,11 @@ export default function RiskProfile() {
         {/* Side Column: Interactive Strategy Explorer */}
         <section className="content-card simulator-card">
           <div className="simulator-header">
-            <span className="eyebrow">PORTFOLIO EXPLORER</span>
+            <span className="eyebrow">ILLUSTRATIVE STYLE GUIDE</span>
             <h3>Explore Your Investor Style</h3>
             <p className="tiny-muted">
-              Adjust the sliders below to see how different time horizons and loss tolerances shape
-              your investor classification.
+              An illustrative preview showing how age, time horizon, and loss tolerance map to portfolio
+              tiers. Your saved Risk Profile on the left computes your official ML Risk Score.
             </p>
           </div>
 
