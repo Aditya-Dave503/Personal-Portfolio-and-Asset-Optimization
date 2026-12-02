@@ -1,7 +1,7 @@
 import { useEffect, useState, useMemo } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import Notice from "../components/Notice.jsx";
-import { portfoliosApi, riskApi } from "../services/api.js";
+import { analyticsApi, portfoliosApi, riskApi } from "../services/api.js";
 import { useAuth } from "../context/AuthContext.jsx";
 
 const OPTIMIZATION_MODES = [
@@ -82,6 +82,7 @@ export default function Portfolio() {
 
   const initialAmount = searchParams.get("amount") || "250000";
   const goalName = searchParams.get("goalName") || "";
+  const goalHorizon = searchParams.get("horizon") || "";
 
   const [investmentAmount, setInvestmentAmount] = useState(initialAmount);
   const [optimizationMode, setOptimizationMode] = useState("black_litterman");
@@ -91,6 +92,11 @@ export default function Portfolio() {
   const [activePortfolio, setActivePortfolio] = useState(null);
   const [allocations, setAllocations] = useState([]);
   const [comparison, setComparison] = useState(null);
+  const [insights, setInsights] = useState(null);
+  const [rebalance, setRebalance] = useState(null);
+  const [loadingInsights, setLoadingInsights] = useState(false);
+  const [activeInsightTab, setActiveInsightTab] = useState("tail_inflation");
+  const [cpiRate, setCpiRate] = useState("5.5");
   const [history, setHistory] = useState([]);
 
   const [optimizing, setOptimizing] = useState(false);
@@ -141,6 +147,20 @@ export default function Portfolio() {
     }
   }
 
+  async function loadPortfolioAnalytics(portfolioId, customCpi = cpiRate) {
+    setLoadingInsights(true);
+    try {
+      const [ins, reb] = await Promise.all([
+        analyticsApi.getPortfolioInsights(token, portfolioId, Number(customCpi || 5.5)).catch(() => null),
+        analyticsApi.getPortfolioRebalance(token, portfolioId, 5.0).catch(() => null),
+      ]);
+      setInsights(ins);
+      setRebalance(reb);
+    } finally {
+      setLoadingInsights(false);
+    }
+  }
+
   async function loadPortfolioDetails(portfolioId) {
     try {
       const [port, comp] = await Promise.all([
@@ -150,6 +170,7 @@ export default function Portfolio() {
       setActivePortfolio(port);
       setAllocations(Array.isArray(port?.allocations) ? port.allocations : []);
       setComparison(comp);
+      loadPortfolioAnalytics(portfolioId);
     } catch (e) {
       setError(e.message);
     }
@@ -268,7 +289,10 @@ export default function Portfolio() {
         <div className="goal-target-banner">
           <span>🎯 Targeting Financial Goal:</span>
           <strong>{goalName}</strong>
-          <small>({formatMoney(investmentAmount)})</small>
+          <small>
+            ({formatMoney(investmentAmount)}
+            {goalHorizon ? ` · ~${goalHorizon}-Yr Runway` : ""})
+          </small>
         </div>
       )}
 
@@ -554,12 +578,25 @@ export default function Portfolio() {
                 <div className="content-card">
                   <div className="card-heading">
                     <div>
-                      <span className="eyebrow">HOLDINGS COMPARISON</span>
+                      <span className="eyebrow">HOLDINGS COMPARISON &amp; DRIFT</span>
                       <h2>Current vs. Recommended</h2>
                     </div>
-                    <span className="total-cap-badge">
-                      Recorded Net Worth: {formatMoney(comparison.net_worth)}
-                    </span>
+                    <div className="comparison-badges">
+                      <span className="total-cap-badge">
+                        Recorded Net Worth: {formatMoney(comparison.net_worth)}
+                      </span>
+                      {rebalance?.has_holdings && (
+                        <span
+                          className={`rebalance-status-badge ${
+                            rebalance.rebalance_triggered ? "rebalance-alert" : "rebalance-ok"
+                          }`}
+                        >
+                          {rebalance.rebalance_triggered
+                            ? `Rebalance Suggested (Max Drift ${Number(rebalance.max_drift_pct ?? 0).toFixed(1)}%)`
+                            : `Within ${Number(rebalance.threshold_pct ?? 5).toFixed(0)}% Drift Tolerance`}
+                        </span>
+                      )}
+                    </div>
                   </div>
                   <div className="holdings-table-wrap">
                     <table className="holdings-table">
@@ -569,11 +606,15 @@ export default function Portfolio() {
                           <th>Current Holdings</th>
                           <th>Recommended</th>
                           <th>Difference</th>
+                          {rebalance?.has_holdings && <th>Drift / Action</th>}
                         </tr>
                       </thead>
                       <tbody>
                         {comparison.items.map((item) => {
                           const diff = Number(item.difference || 0);
+                          const inst = Array.isArray(rebalance?.instructions)
+                            ? rebalance.instructions.find((i) => i.asset_code === item.asset_code)
+                            : null;
                           return (
                             <tr key={item.asset_code}>
                               <td>
@@ -587,12 +628,329 @@ export default function Portfolio() {
                                   {formatMoney(diff)}
                                 </strong>
                               </td>
+                              {rebalance?.has_holdings && (
+                                <td>
+                                  {inst ? (
+                                    <div className="rebalance-action-cell">
+                                      <span
+                                        className={`trade-pill trade-${String(inst.action || "HOLD").toLowerCase()}`}
+                                      >
+                                        {inst.action}
+                                        {inst.action !== "HOLD" && ` ${formatMoney(inst.trade_amount)}`}
+                                      </span>
+                                      <small className="tiny-muted">
+                                        {Number(inst.current_weight_pct).toFixed(1)}% →{" "}
+                                        {Number(inst.target_weight_pct).toFixed(1)}% (
+                                        {inst.drift_pct >= 0 ? "+" : ""}
+                                        {Number(inst.drift_pct).toFixed(1)}pp)
+                                      </small>
+                                    </div>
+                                  ) : (
+                                    "—"
+                                  )}
+                                </td>
+                              )}
                             </tr>
                           );
                         })}
                       </tbody>
                     </table>
                   </div>
+                </div>
+              )}
+
+              {(loadingInsights || insights) && (
+                <div className="content-card ml-insights-card">
+                  <div className="card-heading">
+                    <div>
+                      <span className="eyebrow">ADVANCED ML ANALYTICS</span>
+                      <h2>Risk, Stress-Testing &amp; Explainability</h2>
+                    </div>
+                    {loadingInsights && (
+                      <span className="tiny-muted">
+                        <span className="spinner" style={{ width: 12, height: 12 }} /> Analyzing…
+                      </span>
+                    )}
+                  </div>
+
+                  {insights && (
+                    <>
+                      <div className="insight-tabs" role="tablist" aria-label="ML Portfolio Insights">
+                        {[
+                          { id: "tail_inflation", label: "Tail Risk & Inflation" },
+                          { id: "crisis", label: "2020 COVID Stress Test" },
+                          { id: "xai", label: "XAI Return Drivers" },
+                          { id: "hrp", label: "HRP Benchmark" },
+                        ].map((tab) => (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            role="tab"
+                            aria-selected={activeInsightTab === tab.id}
+                            className={`filter-pill ${
+                              activeInsightTab === tab.id ? "filter-pill-active" : ""
+                            }`}
+                            onClick={() => setActiveInsightTab(tab.id)}
+                          >
+                            {tab.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      {activeInsightTab === "tail_inflation" && (
+                        <div className="insight-tab-panel">
+                          {insights.tail_risk && (
+                            <div>
+                              <span className="eyebrow">CORNISH-FISHER NON-GAUSSIAN TAIL RISK (95% DAILY)</span>
+                              <div className="ml-metrics-grid" style={{ marginTop: "10px" }}>
+                                <div className="metric-box">
+                                  <span className="metric-label">MODIFIED VaR (mVaR)</span>
+                                  <strong>{(Number(insights.tail_risk.modified_var || 0) * 100).toFixed(2)}%</strong>
+                                  <span className="metric-sub">
+                                    Gaussian VaR: {(Number(insights.tail_risk.gaussian_var || 0) * 100).toFixed(2)}%
+                                  </span>
+                                </div>
+                                <div className="metric-box">
+                                  <span className="metric-label">EXPECTED SHORTFALL (CVaR)</span>
+                                  <strong>
+                                    {(Number(insights.tail_risk.cvar_expected_shortfall || 0) * 100).toFixed(2)}%
+                                  </strong>
+                                  <span className="metric-sub">
+                                    Empirical VaR: {(Number(insights.tail_risk.empirical_var || 0) * 100).toFixed(2)}%
+                                  </span>
+                                </div>
+                                <div className="metric-box">
+                                  <span className="metric-label">SKEWNESS</span>
+                                  <strong>{Number(insights.tail_risk.skewness || 0).toFixed(3)}</strong>
+                                  <span className="metric-sub">Negative = left tail skew</span>
+                                </div>
+                                <div className="metric-box">
+                                  <span className="metric-label">EXCESS KURTOSIS</span>
+                                  <strong>{Number(insights.tail_risk.excess_kurtosis || 0).toFixed(3)}</strong>
+                                  <span className="metric-sub">&gt; 0 indicates fat tails</span>
+                                </div>
+                              </div>
+                            </div>
+                          )}
+
+                          {insights.inflation && (
+                            <div className="inflation-panel">
+                              <div className="inflation-panel-header">
+                                <div>
+                                  <span className="eyebrow">
+                                    FISHER INFLATION PROJECTION ({insights.inflation.horizon_years}-YR HORIZON)
+                                  </span>
+                                  <p className="tiny-muted" style={{ margin: "4px 0 0" }}>
+                                    Nominal return {insights.inflation.nominal_annual_return_pct}% vs. CPI{" "}
+                                    {insights.inflation.cpi_inflation_rate_pct}% →{" "}
+                                    <strong>
+                                      Real Return {insights.inflation.exact_real_annual_return_pct}% p.a.
+                                    </strong>
+                                  </p>
+                                </div>
+                                <div className="cpi-control">
+                                  <label htmlFor="cpi-input">CPI %:</label>
+                                  <input
+                                    id="cpi-input"
+                                    type="number"
+                                    step="0.5"
+                                    min="0"
+                                    max="15"
+                                    value={cpiRate}
+                                    onChange={(e) => setCpiRate(e.target.value)}
+                                  />
+                                  <button
+                                    type="button"
+                                    className="preset-chip"
+                                    onClick={() => loadPortfolioAnalytics(activePortfolio.id, cpiRate)}
+                                  >
+                                    Apply
+                                  </button>
+                                </div>
+                              </div>
+                              <div className="ml-metrics-grid" style={{ marginTop: "12px" }}>
+                                <div className="metric-box">
+                                  <span className="metric-label">NOMINAL FUTURE WEALTH</span>
+                                  <strong>{formatMoney(insights.inflation.nominal_terminal_wealth_inr)}</strong>
+                                  <span className="metric-sub">
+                                    {insights.inflation.wealth_multiplier_nominal}× capital
+                                  </span>
+                                </div>
+                                <div className="metric-box">
+                                  <span className="metric-label">REAL PURCHASING POWER</span>
+                                  <strong className="metric-primary">
+                                    {formatMoney(insights.inflation.real_terminal_wealth_inr)}
+                                  </strong>
+                                  <span className="metric-sub">
+                                    {insights.inflation.purchasing_power_retention_pct}% retained
+                                  </span>
+                                </div>
+                                <div className="metric-box">
+                                  <span className="metric-label">INFLATION DRAG</span>
+                                  <strong className="pnl-neg-val">
+                                    {formatMoney(insights.inflation.inflation_drag_loss_inr)}
+                                  </strong>
+                                  <span className="metric-sub">Purchasing power erosion</span>
+                                </div>
+                                <div className="metric-box">
+                                  <span className="metric-label">REAL MULTIPLIER</span>
+                                  <strong>{insights.inflation.wealth_multiplier_real}×</strong>
+                                  <span className="metric-sub">Today&apos;s rupee equivalent</span>
+                                </div>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {activeInsightTab === "crisis" && insights.crisis_stress_test && (
+                        <div className="insight-tab-panel">
+                          <div className="crisis-header">
+                            <div>
+                              <strong>{insights.crisis_stress_test.crisis_name}</strong>
+                              <p className="tiny-muted" style={{ margin: "4px 0 0" }}>
+                                {insights.crisis_stress_test.description} (
+                                {insights.crisis_stress_test.start_date} to{" "}
+                                {insights.crisis_stress_test.end_date})
+                              </p>
+                            </div>
+                            <span
+                              className={`rebalance-status-badge ${
+                                String(insights.crisis_stress_test.stress_test_result || "").startsWith("PASS")
+                                  ? "rebalance-ok"
+                                  : "rebalance-alert"
+                              }`}
+                            >
+                              {insights.crisis_stress_test.stress_test_result}
+                            </span>
+                          </div>
+                          <div className="ml-metrics-grid" style={{ marginTop: "14px" }}>
+                            <div className="metric-box">
+                              <span className="metric-label">PORTFOLIO MAX DRAWDOWN</span>
+                              <strong>
+                                -{Number(insights.crisis_stress_test.portfolio_max_drawdown_pct || 0).toFixed(2)}%
+                              </strong>
+                              <span className="metric-sub">Peak-to-trough decline</span>
+                            </div>
+                            <div className="metric-box">
+                              <span className="metric-label">100% NIFTY BENCHMARK DD</span>
+                              <strong className="pnl-neg-val">
+                                -{Number(insights.crisis_stress_test.benchmark_max_drawdown_pct || 0).toFixed(2)}%
+                              </strong>
+                              <span className="metric-sub">Unhedged equity crash</span>
+                            </div>
+                            <div className="metric-box">
+                              <span className="metric-label">CAPITAL PRESERVED</span>
+                              <strong className="metric-primary">
+                                +
+                                {Number(
+                                  insights.crisis_stress_test.capital_preserved_drawdown_reduction_pct || 0
+                                ).toFixed(2)}
+                                %
+                              </strong>
+                              <span className="metric-sub">Drawdown reduction</span>
+                            </div>
+                            <div className="metric-box">
+                              <span className="metric-label">CRISIS TOTAL RETURN</span>
+                              <strong>
+                                {Number(insights.crisis_stress_test.portfolio_cumulative_return_pct || 0) >= 0
+                                  ? "+"
+                                  : ""}
+                                {Number(insights.crisis_stress_test.portfolio_cumulative_return_pct || 0).toFixed(2)}%
+                              </strong>
+                              <span className="metric-sub">
+                                Nifty:{" "}
+                                {Number(insights.crisis_stress_test.benchmark_cumulative_return_pct || 0).toFixed(2)}%
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {activeInsightTab === "xai" && Array.isArray(insights.xai_explanations) && (
+                        <div className="insight-tab-panel xai-list">
+                          {insights.xai_explanations.map((item) => (
+                            <div className="xai-asset-card" key={item.asset_name}>
+                              <div className="xai-asset-head">
+                                <strong>{ASSET_META[item.asset_name]?.name || item.asset_name}</strong>
+                                {item.predicted_annual_return_pct != null && (
+                                  <span className="ret-badge">
+                                    {Number(item.predicted_annual_return_pct) >= 0 ? "+" : ""}
+                                    {Number(item.predicted_annual_return_pct).toFixed(2)}% p.a.
+                                  </span>
+                                )}
+                              </div>
+                              <p className="xai-narrative">&ldquo;{item.explanation}&rdquo;</p>
+                              <div className="xai-drivers">
+                                {(item.top_drivers || []).map((d) => (
+                                  <div className="xai-driver-row" key={d.feature_name}>
+                                    <span className="xai-driver-name">{d.display_name}</span>
+                                    <div className="xai-driver-bar-track">
+                                      <div
+                                        className="xai-driver-bar-fill"
+                                        style={{ width: `${Math.min(100, Number(d.weight_share_pct || 0))}%` }}
+                                      />
+                                    </div>
+                                    <span
+                                      className={`trade-pill ${
+                                        d.signal_direction === "bullish" ? "trade-buy" : "trade-sell"
+                                      }`}
+                                    >
+                                      {d.signal_direction} ({Number(d.weight_share_pct || 0).toFixed(0)}%)
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {activeInsightTab === "hrp" && insights.hrp_benchmark && (
+                        <div className="insight-tab-panel">
+                          <p className="tiny-muted" style={{ marginBottom: "12px" }}>
+                            Compares your active portfolio allocation against{" "}
+                            <strong>Hierarchical Risk Parity (HRP)</strong> clustering weights (which avoid
+                            covariance matrix inversion).
+                          </p>
+                          <div className="holdings-table-wrap">
+                            <table className="holdings-table">
+                              <thead>
+                                <tr>
+                                  <th>Asset Class</th>
+                                  <th>Active Portfolio</th>
+                                  <th>HRP Benchmark</th>
+                                  <th>Difference</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {allocations.map((alloc) => {
+                                  const activeWt = Number(alloc.weight_percent || 0);
+                                  const hrpWt = Number(insights.hrp_benchmark[alloc.asset_code] ?? 0);
+                                  const delta = activeWt - hrpWt;
+                                  return (
+                                    <tr key={alloc.asset_code}>
+                                      <td>
+                                        <strong>{ASSET_META[alloc.asset_code]?.name || alloc.asset_code}</strong>
+                                      </td>
+                                      <td>{activeWt.toFixed(2)}%</td>
+                                      <td>{hrpWt.toFixed(2)}%</td>
+                                      <td>
+                                        <strong style={{ color: delta >= 0 ? "var(--green)" : "#9c3d28" }}>
+                                          {delta >= 0 ? "+" : ""}
+                                          {delta.toFixed(2)}pp
+                                        </strong>
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  )}
                 </div>
               )}
             </>

@@ -1,8 +1,15 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
-import { goalsApi, riskApi, holdingsApi, portfoliosApi } from "../services/api.js";
+import { analyticsApi, goalsApi, riskApi, holdingsApi, portfoliosApi } from "../services/api.js";
 import Notice from "../components/Notice.jsx";
+
+const ASSET_LABELS = {
+  NIFTY_EQUITIES: { label: "Nifty 50 Equities", icon: "📈" },
+  MUTUAL_FUNDS: { label: "Mutual Funds", icon: "💼" },
+  MCX_GOLD: { label: "MCX / Sovereign Gold", icon: "🪙" },
+  GOVT_10Y_GSEC: { label: "10Y Govt Bonds", icon: "🏛️" },
+};
 
 const CATEGORY_NAMES = {
   retirement: "Retirement",
@@ -55,6 +62,7 @@ export default function Dashboard() {
   const [risk, setRisk] = useState(null);
   const [holdings, setHoldings] = useState([]);
   const [latestPortfolio, setLatestPortfolio] = useState(null);
+  const [marketOutlook, setMarketOutlook] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
 
@@ -73,8 +81,9 @@ export default function Dashboard() {
       }),
       holdingsApi.list(token).catch(() => []),
       portfoliosApi.list(token).catch(() => []),
+      analyticsApi.getMarketOutlook(token).catch(() => null),
     ])
-      .then(([g, r, h, p]) => {
+      .then(([g, r, h, p, outlook]) => {
         if (active) {
           setGoals(Array.isArray(g) ? g : []);
           setRisk(r);
@@ -82,6 +91,7 @@ export default function Dashboard() {
           if (Array.isArray(p) && p.length > 0) {
             setLatestPortfolio(p[0]);
           }
+          setMarketOutlook(outlook);
         }
       })
       .catch((e) => {
@@ -359,6 +369,65 @@ export default function Dashboard() {
               </section>
             </div>
           </div>
+
+          {marketOutlook && (
+            <section className="content-card market-outlook-section">
+              <div className="card-heading">
+                <div>
+                  <span className="eyebrow">ML MARKET INTELLIGENCE</span>
+                  <h2>Macro Regime &amp; Live Asset Outlook</h2>
+                </div>
+                {marketOutlook.regime && (
+                  <span
+                    className={`regime-pill ${
+                      String(marketOutlook.regime.active_regime || "").toLowerCase().includes("bear")
+                        ? "regime-bear"
+                        : "regime-bull"
+                    }`}
+                  >
+                    {marketOutlook.regime.active_regime} ·{" "}
+                    {Number(marketOutlook.regime.low_vol_bull_probability_pct ?? 0).toFixed(1)}% Bull /{" "}
+                    {Number(marketOutlook.regime.high_vol_bear_probability_pct ?? 0).toFixed(1)}% Bear
+                  </span>
+                )}
+              </div>
+
+              {marketOutlook.regime && (
+                <p className="tiny-muted" style={{ marginTop: "6px" }}>
+                  HMM Regime Signal as of {marketOutlook.regime.as_of_date}:{" "}
+                  <strong>{marketOutlook.regime.recommended_action}</strong>
+                </p>
+              )}
+
+              {marketOutlook.forecasts && (
+                <div className="outlook-forecast-grid">
+                  {Object.entries(marketOutlook.forecasts).map(([code, item]) => {
+                    const meta = ASSET_LABELS[code] || { label: code, icon: "•" };
+                    const ann = Number(item.predicted_annual_return_percent ?? 0);
+                    const m21 = Number(item.predicted_return_percent ?? 0);
+                    return (
+                      <article className="outlook-forecast-card" key={code}>
+                        <div className="outlook-card-top">
+                          <span>
+                            {meta.icon} <strong>{meta.label}</strong>
+                          </span>
+                          <small className="tiny-muted">{item.as_of_date}</small>
+                        </div>
+                        <strong className={ann >= 0 ? "pnl-pos-val" : "pnl-neg-val"}>
+                          {ann >= 0 ? "+" : ""}
+                          {ann.toFixed(2)}% p.a.
+                        </strong>
+                        <span className="tiny-muted">
+                          21d Forecast: {m21 >= 0 ? "+" : ""}
+                          {m21.toFixed(2)}% · CV RMSE {Number(item.model_cv_rmse ?? 0).toFixed(4)}
+                        </span>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          )}
         </>
       )}
     </div>

@@ -1,7 +1,7 @@
 import { useEffect, useState, useMemo } from "react";
 import { Link } from "react-router-dom";
 import Notice from "../components/Notice.jsx";
-import { goalsApi } from "../services/api.js";
+import { analyticsApi, goalsApi, portfoliosApi } from "../services/api.js";
 import { useAuth } from "../context/AuthContext.jsx";
 
 const CATEGORIES = [
@@ -49,6 +49,100 @@ function getCountdown(targetDateStr) {
   return { text: `${months} month${months === 1 ? "" : "s"} runway`, isUrgent: false };
 }
 
+function getRunwayYears(targetDateStr) {
+  if (!targetDateStr) return 5;
+  const now = new Date();
+  const target = new Date(`${targetDateStr}T00:00:00`);
+  const diffDays = Math.ceil((target.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+  return Math.max(1, Math.round(diffDays / 365.25));
+}
+
+function formatCompactMoney(amount) {
+  const num = Number(amount || 0);
+  if (num >= 1e7) return `₹${(num / 1e7).toFixed(2)} Cr`;
+  if (num >= 1e5) return `₹${(num / 1e5).toFixed(2)} L`;
+  return formatMoney(num);
+}
+
+function GoalTrajectoryChart({ trajectories, timeGrid, targetAmount }) {
+  if (!Array.isArray(trajectories) || trajectories.length === 0 || !Array.isArray(timeGrid) || timeGrid.length < 2) {
+    return null;
+  }
+
+  const width = 560;
+  const height = 220;
+  const padL = 56;
+  const padR = 16;
+  const padT = 16;
+  const padB = 28;
+  const innerW = width - padL - padR;
+  const innerH = height - padT - padB;
+
+  const allVals = trajectories.flatMap((t) => t.values || []);
+  const maxVal = Math.max(Number(targetAmount || 0) * 1.1, ...allVals, 1);
+  const maxX = Math.max(timeGrid[timeGrid.length - 1] || 1, 1);
+
+  const toX = (yr) => padL + (yr / maxX) * innerW;
+  const toY = (val) => padT + innerH - (Math.max(0, val) / maxVal) * innerH;
+  const targetY = toY(Number(targetAmount || 0));
+
+  return (
+    <div className="goal-sim-chart-wrap">
+      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Monte Carlo goal wealth trajectories">
+        {[0.25, 0.5, 0.75, 1].map((frac) => {
+          const val = maxVal * frac;
+          const y = toY(val);
+          return (
+            <g key={frac}>
+              <line x1={padL} x2={width - padR} y1={y} y2={y} stroke="#e7ece4" strokeDasharray="3 4" />
+              <text x={padL - 6} y={y + 3} textAnchor="end" fontSize="9" fill="#7d8a7e">
+                {formatCompactMoney(val)}
+              </text>
+            </g>
+          );
+        })}
+
+        {trajectories.map((path, idx) => {
+          const d = (path.values || [])
+            .map((v, i) => `${i === 0 ? "M" : "L"}${toX(timeGrid[i] ?? 0).toFixed(1)},${toY(v).toFixed(1)}`)
+            .join(" ");
+          return (
+            <path
+              key={path.path_id ?? idx}
+              d={d}
+              fill="none"
+              stroke={idx % 2 === 0 ? "#315f45" : "#6c9a78"}
+              strokeOpacity="0.45"
+              strokeWidth="1.7"
+            />
+          );
+        })}
+
+        <line
+          x1={padL}
+          x2={width - padR}
+          y1={targetY}
+          y2={targetY}
+          stroke="#b65a2b"
+          strokeWidth="2"
+          strokeDasharray="6 4"
+        />
+        <text x={width - padR} y={Math.max(padT + 10, targetY - 5)} textAnchor="end" fontSize="9" fontWeight="700" fill="#b65a2b">
+          Target {formatCompactMoney(targetAmount)}
+        </text>
+
+        <text x={padL} y={height - 6} fontSize="9" fill="#7d8a7e">0y</text>
+        <text x={padL + innerW / 2} y={height - 6} textAnchor="middle" fontSize="9" fill="#7d8a7e">
+          {(maxX / 2).toFixed(1)}y
+        </text>
+        <text x={width - padR} y={height - 6} textAnchor="end" fontSize="9" fill="#7d8a7e">
+          {maxX.toFixed(1)}y
+        </text>
+      </svg>
+    </div>
+  );
+}
+
 export default function Goals() {
   const { token } = useAuth();
   const [goals, setGoals] = useState([]);
@@ -64,6 +158,21 @@ export default function Goals() {
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState("date_asc");
 
+  // Monte Carlo Goal Simulator state
+  const [latestPortfolio, setLatestPortfolio] = useState(null);
+  const [simGoal, setSimGoal] = useState(null);
+  const [simForm, setSimForm] = useState({
+    initial_capital: "100000",
+    monthly_sip: "10000",
+    horizon_years: "5",
+    expected_annual_return_pct: "11.5",
+    annual_volatility_pct: "14.0",
+    cpi_inflation_rate_pct: "5.5",
+  });
+  const [simBusy, setSimBusy] = useState(false);
+  const [simError, setSimError] = useState("");
+  const [simResult, setSimResult] = useState(null);
+
   const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), []);
 
   async function loadGoals() {
@@ -78,10 +187,17 @@ export default function Goals() {
   useEffect(() => {
     let active = true;
     setLoading(true);
-    goalsApi
-      .list(token)
-      .then((result) => {
-        if (active) setGoals(Array.isArray(result) ? result : []);
+    Promise.all([
+      goalsApi.list(token),
+      portfoliosApi.list(token).catch(() => []),
+    ])
+      .then(([result, ports]) => {
+        if (active) {
+          setGoals(Array.isArray(result) ? result : []);
+          if (Array.isArray(ports) && ports.length > 0) {
+            setLatestPortfolio(ports[0]);
+          }
+        }
       })
       .catch((e) => {
         if (active) setError(e.message);
@@ -162,6 +278,57 @@ export default function Goals() {
       setSuccess(`Goal "${goal.name}" removed.`);
     } catch (e) {
       setError(e.message);
+    }
+  }
+
+  function openSimulator(goal) {
+    const runway = getRunwayYears(goal.target_date);
+    const defaultRet =
+      latestPortfolio?.expected_annual_return_pct != null
+        ? Number(latestPortfolio.expected_annual_return_pct).toFixed(2)
+        : "11.5";
+    const defaultVol =
+      latestPortfolio?.expected_annual_volatility_pct != null
+        ? Number(latestPortfolio.expected_annual_volatility_pct).toFixed(2)
+        : "14.0";
+
+    setSimGoal(goal);
+    setSimResult(null);
+    setSimError("");
+    setSimForm({
+      initial_capital: "100000",
+      monthly_sip: "10000",
+      horizon_years: String(runway),
+      expected_annual_return_pct: defaultRet,
+      annual_volatility_pct: defaultVol,
+      cpi_inflation_rate_pct: "5.5",
+    });
+  }
+
+  async function runGoalSimulation(e) {
+    e.preventDefault();
+    if (!simGoal) return;
+    setSimBusy(true);
+    setSimError("");
+    try {
+      const data = await analyticsApi.simulateGoal(token, {
+        target_amount: Number(simGoal.target_amount),
+        initial_capital: Number(simForm.initial_capital || 0),
+        monthly_sip: Number(simForm.monthly_sip || 0),
+        horizon_years: Number(simForm.horizon_years || 1),
+        expected_annual_return_pct: Number(simForm.expected_annual_return_pct || 11.5),
+        annual_volatility_pct: Number(simForm.annual_volatility_pct || 14.0),
+        cpi_inflation_rate_pct: Number(simForm.cpi_inflation_rate_pct || 5.5),
+      });
+      setSimResult(data);
+    } catch (err) {
+      if (err.status === 404) {
+        setSimError("Goal simulation endpoint is not available on the connected API yet.");
+      } else {
+        setSimError(err.message);
+      }
+    } finally {
+      setSimBusy(false);
     }
   }
 
@@ -482,14 +649,23 @@ export default function Goals() {
                       </span>
                     </div>
 
-                    <div className="goal-action-row" style={{ marginTop: "14px", paddingTop: "12px", borderTop: "1px dashed var(--line)" }}>
-                      <Link
-                        to={`/portfolio?amount=${goal.target_amount}&goalName=${encodeURIComponent(goal.name)}`}
+                    <div className="goal-action-row goal-card-actions">
+                      <button
+                        type="button"
                         className="button button-small button-quiet"
-                        style={{ width: "100%", justifyContent: "center", fontSize: "11px", padding: "8px 10px" }}
+                        onClick={() => openSimulator(goal)}
+                        title="Run Monte Carlo & inflation simulation for this goal"
+                      >
+                        Simulate ✦
+                      </button>
+                      <Link
+                        to={`/portfolio?amount=${goal.target_amount}&goalName=${encodeURIComponent(
+                          goal.name
+                        )}&horizon=${getRunwayYears(goal.target_date)}`}
+                        className="button button-small button-quiet"
                         title="Run ML optimizer targeting this goal amount"
                       >
-                        Optimize Portfolio <span>↗</span>
+                        Optimize ↗
                       </Link>
                     </div>
                   </article>
@@ -499,6 +675,194 @@ export default function Goals() {
           )}
         </section>
       </div>
+
+      {simGoal && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="goal-sim-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSimGoal(null);
+          }}
+        >
+          <div className="modal-card content-card">
+            <div className="card-heading">
+              <div>
+                <span className="eyebrow">MONTE CARLO &amp; INFLATION SIMULATOR</span>
+                <h2 id="goal-sim-title">{simGoal.name}</h2>
+                <p className="tiny-muted">
+                  Target: <strong>{formatMoney(simGoal.target_amount)}</strong> · Target Date:{" "}
+                  {simGoal.target_date}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="notice-close"
+                aria-label="Close simulator"
+                onClick={() => setSimGoal(null)}
+              >
+                ×
+              </button>
+            </div>
+
+            <Notice type="error" onClose={() => setSimError("")}>
+              {simError}
+            </Notice>
+
+            <form className="sim-modal-form" onSubmit={runGoalSimulation}>
+              <label>
+                Initial Capital (₹)
+                <input
+                  type="number"
+                  min="0"
+                  step="100"
+                  value={simForm.initial_capital}
+                  onChange={(e) => setSimForm({ ...simForm, initial_capital: e.target.value })}
+                  required
+                />
+              </label>
+              <label>
+                Monthly SIP (₹)
+                <input
+                  type="number"
+                  min="0"
+                  step="100"
+                  value={simForm.monthly_sip}
+                  onChange={(e) => setSimForm({ ...simForm, monthly_sip: e.target.value })}
+                  required
+                />
+              </label>
+              <label>
+                Horizon (Years)
+                <input
+                  type="number"
+                  min="1"
+                  max="50"
+                  step="1"
+                  value={simForm.horizon_years}
+                  onChange={(e) => setSimForm({ ...simForm, horizon_years: e.target.value })}
+                  required
+                />
+              </label>
+              <label>
+                Expected Return (% p.a.)
+                <input
+                  type="number"
+                  step="0.1"
+                  min="-20"
+                  max="40"
+                  value={simForm.expected_annual_return_pct}
+                  onChange={(e) =>
+                    setSimForm({ ...simForm, expected_annual_return_pct: e.target.value })
+                  }
+                  required
+                />
+              </label>
+              <label>
+                Volatility (% p.a.)
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  max="60"
+                  value={simForm.annual_volatility_pct}
+                  onChange={(e) =>
+                    setSimForm({ ...simForm, annual_volatility_pct: e.target.value })
+                  }
+                  required
+                />
+              </label>
+              <label>
+                CPI Inflation (% p.a.)
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  max="20"
+                  value={simForm.cpi_inflation_rate_pct}
+                  onChange={(e) =>
+                    setSimForm({ ...simForm, cpi_inflation_rate_pct: e.target.value })
+                  }
+                  required
+                />
+              </label>
+              <div className="sim-modal-submit">
+                <button className="button button-small" type="submit" disabled={simBusy}>
+                  {simBusy ? "Simulating 1,000 paths…" : "Run Monte Carlo Simulation"} <span>↗</span>
+                </button>
+              </div>
+            </form>
+
+            {simResult?.simulation && (
+              <div className="sim-results-panel">
+                <div className="sim-kpi-grid">
+                  <div className="metric-box">
+                    <span className="metric-label">PROBABILITY OF SUCCESS</span>
+                    <strong
+                      className={
+                        simResult.simulation.probability_of_success_pct >= 75
+                          ? "metric-primary"
+                          : simResult.simulation.probability_of_success_pct >= 45
+                          ? "metric-highlight"
+                          : "pnl-neg-val"
+                      }
+                    >
+                      {Number(simResult.simulation.probability_of_success_pct).toFixed(1)}%
+                    </strong>
+                    <span className="metric-sub">
+                      {simResult.simulation.n_simulations} stochastic paths
+                    </span>
+                  </div>
+                  <div className="metric-box">
+                    <span className="metric-label">MEDIAN WEALTH (P50)</span>
+                    <strong>{formatCompactMoney(simResult.simulation.percentile_50_wealth)}</strong>
+                    <span className="metric-sub">
+                      Invested: {formatCompactMoney(simResult.simulation.total_invested_capital)}
+                    </span>
+                  </div>
+                  <div className="metric-box">
+                    <span className="metric-label">BEAR (P10) / BULL (P90)</span>
+                    <strong style={{ fontSize: "15px" }}>
+                      {formatCompactMoney(simResult.simulation.percentile_10_wealth)} /{" "}
+                      {formatCompactMoney(simResult.simulation.percentile_90_wealth)}
+                    </strong>
+                    <span className="metric-sub">10th–90th percentile spread</span>
+                  </div>
+                </div>
+
+                <GoalTrajectoryChart
+                  trajectories={simResult.simulation.sample_trajectories}
+                  timeGrid={simResult.simulation.time_grid_years}
+                  targetAmount={simResult.simulation.target_amount}
+                />
+
+                {simResult.inflation && (
+                  <div className="inflation-callout">
+                    <strong>
+                      Fisher Inflation Reality Check ({simResult.inflation.annual_inflation_rate_pct}% CPI):
+                    </strong>{" "}
+                    Real annual return is{" "}
+                    <strong>{Number(simResult.inflation.annual_real_return_pct).toFixed(2)}% p.a.</strong>{" "}
+                    Projected nominal wealth of{" "}
+                    <strong>{formatMoney(simResult.inflation.nominal_future_wealth)}</strong> equals{" "}
+                    <strong>{formatMoney(simResult.inflation.real_purchasing_power_today)}</strong> in
+                    today&apos;s purchasing power (inflation drag:{" "}
+                    {formatMoney(simResult.inflation.inflation_drag_rupees)}).
+                    {simResult.inflation.inflation_adjusted_target_inr && (
+                      <>
+                        {" "}
+                        Equivalent inflation-adjusted goal target:{" "}
+                        <strong>{formatMoney(simResult.inflation.inflation_adjusted_target_inr)}</strong>.
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
