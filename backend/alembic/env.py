@@ -7,7 +7,7 @@ from alembic import context
 
 from core.config import settings
 from core.database import Base, normalize_database_url
-from models import User, RiskProfile, Goal
+from models import User, RiskProfile, Goal, Portfolio, PortfolioAllocation, Holding
 
 config = context.config
 

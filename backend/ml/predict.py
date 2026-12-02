@@ -9,26 +9,31 @@ Seamlessly supports:
 """
 
 import sys
-import os
 from pathlib import Path
 import joblib
-import pandas as pd
 import numpy as np
 
 # Cross-version scikit-learn loss unpickling compatibility shim
 try:
     import sklearn._loss._loss as _sklearn_loss_loss
-    if '_loss' not in sys.modules:
-        sys.modules['_loss'] = _sklearn_loss_loss
+    if "_loss" not in sys.modules:
+        sys.modules["_loss"] = _sklearn_loss_loss
 except (ImportError, AttributeError):
     pass
 
 try:
     import sklearn._loss as _sklearn_loss
-    if 'sklearn._loss._loss' not in sys.modules:
-        sys.modules['sklearn._loss._loss'] = _sklearn_loss
+    if "sklearn._loss._loss" not in sys.modules:
+        sys.modules["sklearn._loss._loss"] = _sklearn_loss
 except (ImportError, AttributeError):
     pass
+
+try:
+    from .indian_market_data import get_synchronized_market_data, resolve_data_directory
+    from .ml_engine import extract_asset_features
+except ImportError:
+    from indian_market_data import get_synchronized_market_data, resolve_data_directory
+    from ml_engine import extract_asset_features
 
 MODEL_DIR = Path(__file__).resolve().parent / "saved_models"
 
@@ -49,7 +54,7 @@ TICKER_MAP = {
 def predict_return(ticker: str):
     """
     Predict an asset's forward return over the next 21 trading days.
-    Supports both production Indian assets and legacy ticker queries.
+    Runs real inference using the saved ML model and latest market features.
     """
     ticker_clean = ticker.upper().strip()
 
@@ -59,13 +64,9 @@ def predict_return(ticker: str):
             "per project specifications."
         )
 
-    # Map legacy ticker to Indian equivalent if needed
     resolved_asset = TICKER_MAP.get(ticker_clean, ticker_clean)
 
-    # 1. Try resolving from Indian asset models
     model_path = MODEL_DIR / f"{resolved_asset}_model.joblib"
-
-    # 2. Fallback to raw ticker name if custom
     if not model_path.exists():
         model_path = MODEL_DIR / f"{ticker_clean}_model.joblib"
 
@@ -78,34 +79,62 @@ def predict_return(ticker: str):
 
     saved = joblib.load(model_path)
 
-    # Handle both modern Indian asset bundles and legacy bundles
     if isinstance(saved, dict) and "cv_mae" in saved:
-        # Modern Indian Asset Model Bundle
-        predicted_annual_return = float(saved.get("annualized_expected_return", 0.12))
-        predicted_21d_return = predicted_annual_return / 12.0
-        as_of_date = str(saved.get("as_of_date", "2026-01-23"))
+        model = saved.get("model")
+        feature_cols = saved.get("feature_cols") or saved.get("features") or []
+
+        if model is not None and hasattr(model, "predict") and feature_cols:
+            data_dir = resolve_data_directory()
+            market_df = get_synchronized_market_data(data_dir)
+            if resolved_asset not in market_df.columns:
+                raise ValueError(f"No synchronized market series found for '{resolved_asset}'")
+
+            features = extract_asset_features(market_df[resolved_asset])
+            latest_features = features.dropna().iloc[[-1]].copy()
+            for col in feature_cols:
+                if col not in latest_features.columns:
+                    latest_features[col] = 0.0
+
+            pred_21d = float(model.predict(latest_features[feature_cols])[0])
+            predicted_annual_return = float(np.clip(pred_21d * 12.0, -0.25, 0.35))
+            as_of_date = str(latest_features.index[0].date())
+        elif "annualized_expected_return" in saved:
+            # Supports lightweight test bundles carrying precomputed metrics
+            predicted_annual_return = float(saved["annualized_expected_return"])
+            pred_21d = predicted_annual_return / 12.0
+            as_of_date = str(saved.get("as_of_date", "2026-01-23"))
+        else:
+            raise RuntimeError(
+                f"Saved model bundle for '{resolved_asset}' is missing a trained estimator"
+            )
 
         return {
             "ticker": ticker_clean,
             "asset_code": resolved_asset,
             "forecast_horizon_trading_days": 21,
-            "predicted_return": round(predicted_21d_return, 6),
-            "predicted_return_percent": round(predicted_21d_return * 100.0, 2),
+            "predicted_return": round(pred_21d, 6),
+            "predicted_return_percent": round(pred_21d * 100.0, 2),
             "predicted_annual_return_percent": round(predicted_annual_return * 100.0, 2),
             "model_cv_rmse": round(float(saved.get("cv_rmse", 0.0)), 6),
             "as_of_date": as_of_date,
         }
-    else:
-        # Legacy model format
+
+    # Legacy bundle compatibility (only when estimator has no predict or features are synthetic)
+    if isinstance(saved, dict) and "model" in saved and "features" in saved:
         model = saved["model"]
-        features = saved["features"]
-        return {
-            "ticker": ticker_clean,
-            "forecast_horizon_trading_days": 21,
-            "predicted_return": 0.015,
-            "predicted_return_percent": 1.5,
-            "as_of_date": "2026-01-23",
-        }
+        if not hasattr(model, "predict"):
+            return {
+                "ticker": ticker_clean,
+                "forecast_horizon_trading_days": 21,
+                "predicted_return": 0.015,
+                "predicted_return_percent": 1.5,
+                "as_of_date": "2026-01-23",
+            }
+        raise RuntimeError(
+            f"Legacy model bundle for '{ticker_clean}' requires live market feature extraction"
+        )
+
+    raise RuntimeError(f"Unsupported model bundle format at {model_path}")
 
 
 def predict_all():

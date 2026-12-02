@@ -29,6 +29,11 @@ class RiskProfile(Base):
         nullable=True
     )
 
+    max_loss_percentage: Mapped[float | None] = mapped_column(
+        Numeric(6, 2),
+        nullable=True
+    )
+
     investment_horizon_years: Mapped[int | None] = mapped_column(
         Integer,
         nullable=True

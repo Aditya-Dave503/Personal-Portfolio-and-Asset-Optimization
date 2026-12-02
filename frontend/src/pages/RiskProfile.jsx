@@ -12,6 +12,19 @@ function formatMoney(amount) {
   }).format(Number(amount || 0));
 }
 
+function getRiskClassification(score, horizonYears) {
+  if (score !== null && score !== undefined) {
+    const s = Number(score);
+    if (s <= 3) return `Score ${s}/10 — Conservative (Capital Preservation)`;
+    if (s <= 7) return `Score ${s}/10 — Moderate (Balanced Growth)`;
+    return `Score ${s}/10 — Aggressive (High Growth)`;
+  }
+  const h = Number(horizonYears || 5);
+  if (h <= 3) return "Conservative Wealth Preservation";
+  if (h <= 8) return "Balanced Growth Portfolio";
+  return "Long-Term Appreciation";
+}
+
 // Interactive investor style calculation
 function calculateInvestorStyle(age, horizon, lossTolerancePct) {
   const ageFactor = Math.max(0, Math.min(1, (70 - age) / 45));
@@ -56,14 +69,19 @@ function calculateInvestorStyle(age, horizon, lossTolerancePct) {
   }
 }
 
-const LOSS_PRESETS = [25000, 50000, 100000, 250000, 500000];
+const LOSS_PCT_PRESETS = [5, 10, 15, 20, 30];
 const HORIZON_PRESETS = [1, 3, 5, 7, 10, 15, 20, 25];
 
 export default function RiskProfile() {
   const { token } = useAuth();
   const [profile, setProfile] = useState(null);
-  const [maxLoss, setMaxLoss] = useState("");
+  const [editing, setEditing] = useState(false);
+
+  const [refInvestment, setRefInvestment] = useState("100000");
+  const [maxLoss, setMaxLoss] = useState("10000");
+  const [maxLossPct, setMaxLossPct] = useState("10");
   const [horizon, setHorizon] = useState("5");
+
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -74,6 +92,20 @@ export default function RiskProfile() {
   const [guideHorizon, setGuideHorizon] = useState(10);
   const [guideLossPct, setGuideLossPct] = useState(0.2);
 
+  function hydrateFormFromProfile(data) {
+    const lossAmt = Number(data.max_loss_amount || 0);
+    const pct = data.max_loss_percentage != null ? Number(data.max_loss_percentage) : null;
+    setMaxLoss(lossAmt > 0 ? String(lossAmt) : "");
+    setHorizon(String(data.investment_horizon_years ?? "5"));
+    if (pct && pct > 0 && lossAmt > 0) {
+      setMaxLossPct(String(Number(pct.toFixed(2))));
+      setRefInvestment(String(Math.round((lossAmt * 100) / pct)));
+    } else {
+      setMaxLossPct("");
+      setRefInvestment("");
+    }
+  }
+
   useEffect(() => {
     let active = true;
     setLoading(true);
@@ -82,8 +114,7 @@ export default function RiskProfile() {
       .then((data) => {
         if (active) {
           setProfile(data);
-          setMaxLoss(data.max_loss_amount ?? "");
-          setHorizon(String(data.investment_horizon_years ?? "5"));
+          hydrateFormFromProfile(data);
         }
       })
       .catch((e) => {
@@ -99,6 +130,36 @@ export default function RiskProfile() {
     };
   }, [token]);
 
+  function handleRefInvestmentChange(val) {
+    setRefInvestment(val);
+    const inv = Number(val);
+    const pct = Number(maxLossPct);
+    const amt = Number(maxLoss);
+    if (inv > 0 && pct > 0 && pct <= 100) {
+      setMaxLoss(((inv * pct) / 100).toFixed(2));
+    } else if (inv > 0 && amt > 0 && amt <= inv) {
+      setMaxLossPct(((amt / inv) * 100).toFixed(2));
+    }
+  }
+
+  function handleMaxLossAmountChange(val) {
+    setMaxLoss(val);
+    const amt = Number(val);
+    const inv = Number(refInvestment);
+    if (inv > 0 && amt > 0) {
+      setMaxLossPct(((amt / inv) * 100).toFixed(2));
+    }
+  }
+
+  function handleMaxLossPctChange(val) {
+    setMaxLossPct(val);
+    const pct = Number(val);
+    const inv = Number(refInvestment);
+    if (inv > 0 && pct > 0 && pct <= 100) {
+      setMaxLoss(((inv * pct) / 100).toFixed(2));
+    }
+  }
+
   async function submit(event) {
     event.preventDefault();
     setError("");
@@ -106,32 +167,56 @@ export default function RiskProfile() {
 
     const lossAmountNum = Number(maxLoss);
     const horizonNum = Number(horizon);
+    const refInvNum = Number(refInvestment);
+    const pctNum = Number(maxLossPct);
 
     if (!lossAmountNum || lossAmountNum <= 0) {
-      setError("Please enter a valid loss tolerance amount greater than zero.");
+      setError("Please enter a valid maximum loss amount greater than zero.");
       return;
     }
-    if (!horizonNum || horizonNum < 1) {
-      setError("Investment horizon must be at least 1 year.");
+    if (!horizonNum || horizonNum < 1 || !Number.isInteger(horizonNum)) {
+      setError("Investment horizon must be a whole number of at least 1 year.");
       return;
+    }
+    if (refInvestment && (!refInvNum || refInvNum <= 0)) {
+      setError("Reference investment amount must be greater than zero.");
+      return;
+    }
+    if (refInvNum > 0 && lossAmountNum > refInvNum) {
+      setError("Maximum loss amount cannot exceed the reference investment amount.");
+      return;
+    }
+    if (maxLossPct && (pctNum <= 0 || pctNum > 100)) {
+      setError("Maximum loss percentage must be between 0.01% and 100%.");
+      return;
+    }
+
+    const payload = {
+      max_loss_amount: lossAmountNum,
+      investment_horizon_years: horizonNum,
+    };
+    if (refInvNum > 0) {
+      payload.reference_investment_amount = refInvNum;
+    }
+    if (pctNum > 0) {
+      payload.max_loss_percentage = Number(pctNum.toFixed(2));
     }
 
     setBusy(true);
     try {
-      const result = await riskApi.create(token, {
-        max_loss_amount: lossAmountNum,
-        investment_horizon_years: horizonNum,
-      });
+      const result = profile
+        ? await riskApi.updateMine(token, payload)
+        : await riskApi.create(token, payload);
       setProfile(result);
-      setSuccess("Your risk profile preferences have been successfully saved.");
+      hydrateFormFromProfile(result);
+      setEditing(false);
+      setSuccess(
+        profile
+          ? "Your risk profile was updated and your ML risk score has been recalculated."
+          : "Your risk profile preferences have been successfully saved."
+      );
     } catch (e) {
-      if (e.status === 409) {
-        setError(
-          "Your risk profile is already configured. Your current active preferences are displayed below."
-        );
-      } else {
-        setError(e.message);
-      }
+      setError(e.message);
     } finally {
       setBusy(false);
     }
@@ -149,6 +234,8 @@ export default function RiskProfile() {
       </div>
     );
   }
+
+  const showForm = !profile || editing;
 
   return (
     <div className="section-wrap inner-page risk-page">
@@ -171,8 +258,7 @@ export default function RiskProfile() {
       </Notice>
 
       <div className="risk-content-grid">
-        {/* Main Profile View / Creation Card */}
-        {profile ? (
+        {!showForm && profile ? (
           <div className="profile-result content-card">
             <div className="result-top">
               <span className="result-icon">⌁</span>
@@ -187,7 +273,11 @@ export default function RiskProfile() {
               <div className="profile-stat-box">
                 <span className="box-label">MAXIMUM COMFORTABLE LOSS</span>
                 <strong>{formatMoney(profile.max_loss_amount)}</strong>
-                <span className="box-caption">Maximum tolerable drawdown</span>
+                <span className="box-caption">
+                  {profile.max_loss_percentage != null
+                    ? `${Number(profile.max_loss_percentage).toFixed(2)}% loss tolerance`
+                    : "Fixed rupee drawdown limit"}
+                </span>
               </div>
               <div className="profile-stat-box">
                 <span className="box-label">INVESTMENT TIME HORIZON</span>
@@ -205,40 +295,39 @@ export default function RiskProfile() {
               </div>
             </div>
 
-            {/* Investor Style Card */}
             <div className="score-explanation-card">
               <div className="score-header">
                 <span className="score-badge">ML Model Calibrated</span>
                 <span className="score-tier-label">
-                  {profile.calculated_risk_score
-                    ? profile.calculated_risk_score <= 3
-                      ? `Score ${profile.calculated_risk_score}/10 — Conservative Wealth Preservation`
-                      : profile.calculated_risk_score <= 7
-                      ? `Score ${profile.calculated_risk_score}/10 — Balanced Compounding`
-                      : `Score ${profile.calculated_risk_score}/10 — Aggressive Growth`
-                    : profile.investment_horizon_years <= 3
-                    ? "Conservative Wealth Preservation"
-                    : profile.investment_horizon_years <= 8
-                    ? "Balanced Growth Portfolio"
-                    : "Long-Term Appreciation"}
+                  {getRiskClassification(profile.calculated_risk_score, profile.investment_horizon_years)}
                 </span>
               </div>
               <p className="score-text">
                 Your portfolio allocations are personalized according to these limits.
-                Assets will be diversified across Indian Equities (Nifty 50), Mutual Funds,
-                Sovereign Gold, and Government Treasury Bonds to optimize growth within your risk budget.
+                {profile.max_loss_percentage != null
+                  ? ` Your ${Number(profile.max_loss_percentage).toFixed(2)}% maximum loss boundary scales automatically with the capital amount you optimize.`
+                  : " You can edit your profile at any time to set a percentage loss tolerance and recalculate your ML risk score."}
               </p>
             </div>
 
             <div className="profile-actions-row">
-              <Link to="/portfolio" className="button">
+              <button
+                type="button"
+                className="button"
+                onClick={() => {
+                  hydrateFormFromProfile(profile);
+                  setError("");
+                  setSuccess("");
+                  setEditing(true);
+                }}
+              >
+                Edit Risk Profile <span>✎</span>
+              </button>
+              <Link to="/portfolio" className="button button-quiet">
                 Launch Portfolio Optimizer <span>↗</span>
               </Link>
               <Link to="/holdings" className="button button-quiet">
                 Record Holdings <span>→</span>
-              </Link>
-              <Link to="/goals" className="button button-quiet">
-                Manage Goals <span>↗</span>
               </Link>
             </div>
           </div>
@@ -250,17 +339,72 @@ export default function RiskProfile() {
               <span />
             </div>
 
-            <span className="eyebrow">RISK BOUNDARIES</span>
-            <h2>Set your comfort zone</h2>
+            <span className="eyebrow">{profile ? "UPDATE PREFERENCES" : "RISK BOUNDARIES"}</span>
+            <h2>{profile ? "Edit your risk profile" : "Set your comfort zone"}</h2>
             <p className="muted">
-              Specify your maximum acceptable loss and how long you plan to stay invested.
+              {profile
+                ? "Update your investment horizon, reference investment amount, or loss limit to recalculate your ML risk score."
+                : "Specify your planned investment amount, maximum acceptable loss, and time horizon."}
             </p>
 
             <form className="form-stack" onSubmit={submit}>
               <label>
+                Planned Investment Amount (Optional Reference)
+                <span className="label-help">
+                  Used to keep your maximum loss amount and percentage synchronized.
+                </span>
+                <div className="input-with-prefix">
+                  <span>₹</span>
+                  <input
+                    type="number"
+                    min="1"
+                    step="0.01"
+                    value={refInvestment}
+                    onChange={(e) => handleRefInvestmentChange(e.target.value)}
+                    placeholder="e.g. 100000"
+                  />
+                </div>
+              </label>
+
+              <label>
+                Maximum Loss Percentage (%)
+                <span className="label-help">
+                  Percentage of portfolio capital you can tolerate losing in an adverse month.
+                </span>
+                <div className="input-with-prefix">
+                  <span>%</span>
+                  <input
+                    type="number"
+                    min="0.01"
+                    max="100"
+                    step="0.01"
+                    value={maxLossPct}
+                    onChange={(e) => handleMaxLossPctChange(e.target.value)}
+                    placeholder="e.g. 10"
+                  />
+                </div>
+              </label>
+
+              <div className="presets-container">
+                <span className="presets-label">Quick loss %:</span>
+                <div className="preset-chips">
+                  {LOSS_PCT_PRESETS.map((pct) => (
+                    <button
+                      type="button"
+                      key={pct}
+                      className={`preset-chip ${Number(maxLossPct) === pct ? "preset-chip-active" : ""}`}
+                      onClick={() => handleMaxLossPctChange(String(pct))}
+                    >
+                      {pct}%
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <label>
                 Maximum Acceptable Loss Amount
                 <span className="label-help">
-                  What rupee amount of temporary drawdown would you feel comfortable absorbing?
+                  Rupee equivalent (= Investment Amount × Loss % / 100).
                 </span>
                 <div className="input-with-prefix">
                   <span>₹</span>
@@ -269,29 +413,12 @@ export default function RiskProfile() {
                     min="1"
                     step="0.01"
                     value={maxLoss}
-                    onChange={(e) => setMaxLoss(e.target.value)}
-                    placeholder="e.g. 50000"
+                    onChange={(e) => handleMaxLossAmountChange(e.target.value)}
+                    placeholder="e.g. 10000"
                     required
                   />
                 </div>
               </label>
-
-              {/* Quick Presets */}
-              <div className="presets-container">
-                <span className="presets-label">Quick select:</span>
-                <div className="preset-chips">
-                  {LOSS_PRESETS.map((amt) => (
-                    <button
-                      type="button"
-                      key={amt}
-                      className={`preset-chip ${Number(maxLoss) === amt ? "preset-chip-active" : ""}`}
-                      onClick={() => setMaxLoss(String(amt))}
-                    >
-                      {formatMoney(amt)}
-                    </button>
-                  ))}
-                </div>
-              </div>
 
               <label>
                 Investment Time Horizon
@@ -312,15 +439,33 @@ export default function RiskProfile() {
               <div className="form-note">
                 <span>ⓘ</span>
                 <p>
-                  <strong>Why this matters:</strong> Setting clear risk boundaries ensures you never
-                  experience sleepless nights during normal market pullbacks, keeping your wealth plan
-                  sustainable and stress-free.
+                  <strong>Consistent Risk Math:</strong> Maximum Loss Percentage = (Maximum Loss Amount ÷ Investment Amount) × 100.
+                  When your portfolio investment amount changes later, your saved loss percentage scales your loss budget consistently.
                 </p>
               </div>
 
               <button className="button button-full" disabled={busy} type="submit">
-                {busy ? "Saving Profile…" : "Save Risk Profile"} <span>↗</span>
+                {busy
+                  ? "Saving & Scoring…"
+                  : profile
+                  ? "Save Updated Risk Profile"
+                  : "Save Risk Profile"}{" "}
+                <span>↗</span>
               </button>
+
+              {profile && (
+                <button
+                  type="button"
+                  className="button button-quiet button-full"
+                  onClick={() => {
+                    hydrateFormFromProfile(profile);
+                    setEditing(false);
+                    setError("");
+                  }}
+                >
+                  Cancel
+                </button>
+              )}
             </form>
           </div>
         )}
@@ -332,7 +477,7 @@ export default function RiskProfile() {
             <h3>Explore Your Investor Style</h3>
             <p className="tiny-muted">
               Adjust the sliders below to see how different time horizons and loss tolerances shape
-              your suggested asset allocation.
+              your investor classification.
             </p>
           </div>
 
@@ -384,7 +529,6 @@ export default function RiskProfile() {
             </div>
           </div>
 
-          {/* Result Card */}
           <div className="simulator-result-box" style={{ borderColor: guidedResult.color }}>
             <div className="sim-score-circle" style={{ backgroundColor: guidedResult.color }}>
               <span>✓</span>
@@ -398,9 +542,8 @@ export default function RiskProfile() {
             </div>
           </div>
 
-          {/* Asset Mix Breakdown */}
           <div className="asset-allocation-hint">
-            <strong>Suggested Asset Allocation Mix:</strong>
+            <strong>Illustrative Risk Tier Mix:</strong>
             <div className="allocation-bar-visual">
               <div
                 className="alloc-segment alloc-equity"

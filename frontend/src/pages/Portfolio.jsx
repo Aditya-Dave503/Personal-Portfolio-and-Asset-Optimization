@@ -6,10 +6,16 @@ import { useAuth } from "../context/AuthContext.jsx";
 
 const OPTIMIZATION_MODES = [
   {
+    value: "black_litterman",
+    label: "Black-Litterman Model",
+    badge: "Bayesian ML",
+    desc: "Blends market equilibrium distributions with Machine Learning return forecasts.",
+  },
+  {
     value: "max_sharpe",
     label: "Maximum Sharpe Ratio",
-    badge: "Recommended",
-    desc: "Optimizes risk-adjusted excess returns. Maximizes expected return per unit of volatility.",
+    badge: "Risk-Adjusted",
+    desc: "Optimizes risk-adjusted excess returns per unit of volatility.",
   },
   {
     value: "min_variance",
@@ -17,42 +23,32 @@ const OPTIMIZATION_MODES = [
     badge: "Defensive",
     desc: "Minimizes portfolio return variance. Prioritizes stability and drawdown defense.",
   },
-  {
-    value: "black_litterman",
-    label: "Black-Litterman Model",
-    badge: "Bayesian ML",
-    desc: "Blends market equilibrium distributions with Machine Learning return forecasts.",
-  },
 ];
 
 const ASSET_META = {
   NIFTY_EQUITIES: {
     name: "Nifty 50 Large-Cap Equities",
-    category: "Equity",
+    category: "Equities",
     icon: "📈",
     color: "#28557d",
-    desc: "Core growth engine targeting India's top 50 enterprises.",
   },
   MUTUAL_FUNDS: {
-    name: "Multi-Cap Active Mutual Funds",
-    category: "Equities & Debt",
+    name: "Diversified Indian Mutual Funds",
+    category: "Active Equities / Hybrid",
     icon: "💼",
     color: "#2d6b3c",
-    desc: "Broad multi-sector diversification across market caps.",
   },
   MCX_GOLD: {
-    name: "MCX Gold Commodity",
-    category: "Commodities",
+    name: "Sovereign / MCX Gold",
+    category: "Precious Metals",
     icon: "🪙",
     color: "#b58231",
-    desc: "Inflation defense and non-correlated crisis store of value.",
   },
   GOVT_10Y_GSEC: {
-    name: "10-Year Government Securities",
+    name: "10-Year Indian Government Securities",
     category: "Sovereign Debt",
     icon: "🏛️",
     color: "#5e3a75",
-    desc: "Zero credit risk sovereign bonds providing baseline coupon yield.",
   },
 };
 
@@ -60,7 +56,7 @@ function formatMoney(amount) {
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: "INR",
-    maximumFractionDigits: 0,
+    maximumFractionDigits: 2,
   }).format(Number(amount || 0));
 }
 
@@ -73,28 +69,24 @@ export default function Portfolio() {
   const { token } = useAuth();
   const [searchParams] = useSearchParams();
 
-  // URL query params (e.g. from Goal "Optimize for Goal")
   const initialAmount = searchParams.get("amount") || "250000";
   const goalName = searchParams.get("goalName") || "";
 
   const [investmentAmount, setInvestmentAmount] = useState(initialAmount);
-  const [optimizationMode, setOptimizationMode] = useState("max_sharpe");
+  const [optimizationMode, setOptimizationMode] = useState("black_litterman");
   const [riskProfile, setRiskProfile] = useState(null);
   const [loadingProfile, setLoadingProfile] = useState(true);
 
-  // Active Portfolio Result
   const [activePortfolio, setActivePortfolio] = useState(null);
   const [allocations, setAllocations] = useState([]);
+  const [comparison, setComparison] = useState(null);
   const [history, setHistory] = useState([]);
 
-  // States
   const [optimizing, setOptimizing] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(true);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-  const [serviceNotice, setServiceNotice] = useState("");
 
-  // Load Risk Profile and Portfolio History
   useEffect(() => {
     let active = true;
     setLoadingProfile(true);
@@ -120,21 +112,19 @@ export default function Portfolio() {
     };
   }, [token]);
 
-  async function loadHistory() {
+  async function loadHistory(selectId = null) {
     setLoadingHistory(true);
     try {
       const data = await portfoliosApi.list(token);
-      if (Array.isArray(data) && data.length > 0) {
+      if (Array.isArray(data)) {
         setHistory(data);
-        // Select newest portfolio by default
-        loadPortfolioDetails(data[0].id);
+        const targetId = selectId || (data.length > 0 ? data[0].id : null);
+        if (targetId) {
+          await loadPortfolioDetails(targetId);
+        }
       }
     } catch (e) {
-      if (e.status === 503) {
-        setServiceNotice(
-          "Portfolio backend service is in the process of being connected. You can still test parameters and preview model allocation mechanics below."
-        );
-      }
+      setError(e.message);
     } finally {
       setLoadingHistory(false);
     }
@@ -142,16 +132,45 @@ export default function Portfolio() {
 
   async function loadPortfolioDetails(portfolioId) {
     try {
-      const [port, allocs] = await Promise.all([
+      const [port, comp] = await Promise.all([
         portfoliosApi.get(token, portfolioId),
-        portfoliosApi.getAllocations(token, portfolioId).catch(() => []),
+        portfoliosApi.compare(token, portfolioId).catch(() => null),
       ]);
       setActivePortfolio(port);
-      setAllocations(Array.isArray(allocs) ? allocs : []);
+      setAllocations(Array.isArray(port?.allocations) ? port.allocations : []);
+      setComparison(comp);
     } catch (e) {
-      // Fallback if detail call fails
+      setError(e.message);
     }
   }
+
+  // Synchronized maximum loss amount and percentage for the current investment amount
+  const effectiveLossBounds = useMemo(() => {
+    const amountNum = Number(investmentAmount);
+    if (!riskProfile || !amountNum || amountNum <= 0) {
+      return null;
+    }
+
+    if (riskProfile.max_loss_percentage != null) {
+      const pct = Number(riskProfile.max_loss_percentage);
+      const effectiveAmount = Number(((amountNum * pct) / 100).toFixed(2));
+      return {
+        mode: "percentage",
+        percentage: pct,
+        amount: effectiveAmount,
+        valid: pct > 0 && pct <= 100,
+      };
+    }
+
+    const fixedAmount = Number(riskProfile.max_loss_amount || 0);
+    const derivedPct = Number(((fixedAmount / amountNum) * 100).toFixed(2));
+    return {
+      mode: "amount",
+      percentage: derivedPct,
+      amount: fixedAmount,
+      valid: fixedAmount > 0 && fixedAmount <= amountNum,
+    };
+  }, [investmentAmount, riskProfile]);
 
   async function handleOptimize(e) {
     e.preventDefault();
@@ -169,10 +188,9 @@ export default function Portfolio() {
       return;
     }
 
-    const maxLoss = Number(riskProfile.max_loss_amount || 0);
-    if (maxLoss > 0 && amountNum < maxLoss) {
+    if (effectiveLossBounds && !effectiveLossBounds.valid) {
       setError(
-        `Investment amount (${formatMoney(amountNum)}) cannot be less than your maximum loss tolerance (${formatMoney(maxLoss)}). Please increase the amount.`
+        `Investment amount (${formatMoney(amountNum)}) cannot be less than your maximum loss limit (${formatMoney(effectiveLossBounds.amount)}). Increase the amount or update your risk profile.`
       );
       return;
     }
@@ -185,70 +203,19 @@ export default function Portfolio() {
       });
 
       setActivePortfolio(result);
-      setSuccess("Portfolio optimization generated and persisted successfully!");
+      setAllocations(Array.isArray(result?.allocations) ? result.allocations : []);
+      setSuccess("ML portfolio optimization generated and saved to your history.");
 
-      // Fetch newly generated allocations
       if (result && result.id) {
-        const allocData = await portfoliosApi.getAllocations(token, result.id).catch(() => []);
-        setAllocations(Array.isArray(allocData) ? allocData : []);
+        const comp = await portfoliosApi.compare(token, result.id).catch(() => null);
+        setComparison(comp);
+        await loadHistory(result.id);
       }
-      await loadHistory();
     } catch (err) {
-      if (err.status === 503) {
-        setServiceNotice(
-          "The backend portfolio service is currently returning HTTP 503 (service function names being bridged with endpoints). Below is the simulated allocation model based on your inputs."
-        );
-        // Provide mock demonstration view for immediate frontend validation
-        generateSimulatedAllocations(amountNum, optimizationMode);
-      } else {
-        setError(err.message);
-      }
+      setError(err.message);
     } finally {
       setOptimizing(false);
     }
-  }
-
-  function generateSimulatedAllocations(amount, mode) {
-    const riskScore = riskProfile?.calculated_risk_score || 6;
-    let weights = {
-      NIFTY_EQUITIES: 35,
-      MUTUAL_FUNDS: 30,
-      MCX_GOLD: 15,
-      GOVT_10Y_GSEC: 20,
-    };
-
-    if (mode === "min_variance" || riskScore <= 4) {
-      weights = { NIFTY_EQUITIES: 15, MUTUAL_FUNDS: 20, MCX_GOLD: 25, GOVT_10Y_GSEC: 40 };
-    } else if (riskScore >= 8) {
-      weights = { NIFTY_EQUITIES: 50, MUTUAL_FUNDS: 30, MCX_GOLD: 10, GOVT_10Y_GSEC: 10 };
-    }
-
-    const simulatedAllocs = Object.entries(weights).map(([code, wt], idx) => ({
-      id: idx + 1,
-      asset_code: code,
-      asset_name: ASSET_META[code].name,
-      category: ASSET_META[code].category,
-      risk_level: wt >= 35 ? "High" : wt >= 20 ? "Moderate" : "Low",
-      weight_percent: wt,
-      allocated_amount: (amount * wt) / 100,
-      ml_expected_annual_return_pct: code === "NIFTY_EQUITIES" ? 14.5 : code === "MUTUAL_FUNDS" ? 13.2 : code === "MCX_GOLD" ? 9.8 : 7.1,
-    }));
-
-    setActivePortfolio({
-      id: "preview",
-      investment_amount: amount,
-      optimization_mode: mode,
-      risk_score: riskScore,
-      expected_annual_return_pct: 12.84,
-      expected_annual_volatility_pct: 10.15,
-      sharpe_ratio: 1.26,
-      value_at_risk_1m_95pct: 4.82,
-      value_at_risk_1m_99pct: 6.91,
-      conditional_var_1m_95pct: 5.74,
-      var_99_constraint_status: "SATISFIED",
-      generated_at: new Date().toISOString(),
-    });
-    setAllocations(simulatedAllocs);
   }
 
   return (
@@ -259,8 +226,8 @@ export default function Portfolio() {
           Portfolio <em>optimization.</em>
         </h1>
         <p>
-          Harness Machine Learning to allocate capital across Indian Equities, Mutual Funds,
-          Gold, and Sovereign Debt tailored to your risk boundaries and investment horizon.
+          Allocate capital across Indian Equities, Mutual Funds, Gold, and Sovereign Debt using trained
+          Machine Learning return forecasts and your calibrated risk boundaries.
         </p>
       </div>
 
@@ -271,16 +238,6 @@ export default function Portfolio() {
         {success}
       </Notice>
 
-      {serviceNotice && (
-        <div className="warning-banner-card">
-          <span className="warning-icon">ℹ</span>
-          <div>
-            <strong>Service Notice:</strong> {serviceNotice}
-          </div>
-        </div>
-      )}
-
-      {/* Pre-flight Risk Profile Warning */}
       {!loadingProfile && !riskProfile && (
         <div className="warning-banner-card">
           <span className="warning-icon">⚠️</span>
@@ -310,7 +267,7 @@ export default function Portfolio() {
           <span className="eyebrow">CONFIGURATION</span>
           <h2>Optimize Capital</h2>
           <p className="muted">
-            Choose your investment sum and select the mathematical optimization model.
+            Choose your investment sum and select the optimization methodology.
           </p>
 
           <form className="form-stack" onSubmit={handleOptimize}>
@@ -320,17 +277,18 @@ export default function Portfolio() {
                 <span>₹</span>
                 <input
                   type="number"
-                  step="1000"
-                  min="1000"
+                  step="0.01"
+                  min="1"
                   value={investmentAmount}
                   onChange={(e) => setInvestmentAmount(e.target.value)}
-                  placeholder="e.g. 500000"
+                  placeholder="e.g. 100000"
                   required
                 />
               </div>
-              {riskProfile && (
+              {effectiveLossBounds && (
                 <span className="label-help">
-                  Minimum recommended: {formatMoney(riskProfile.max_loss_amount)} (your maximum loss tolerance)
+                  Effective Max Loss Budget: <strong>{formatMoney(effectiveLossBounds.amount)}</strong>{" "}
+                  ({effectiveLossBounds.percentage.toFixed(2)}% of {formatMoney(investmentAmount)})
                 </span>
               )}
             </label>
@@ -373,7 +331,11 @@ export default function Portfolio() {
                 </div>
                 <div>
                   <small>Loss Limit:</small>
-                  <strong>{formatMoney(riskProfile.max_loss_amount)}</strong>
+                  <strong>
+                    {effectiveLossBounds
+                      ? `${formatMoney(effectiveLossBounds.amount)} (${effectiveLossBounds.percentage.toFixed(2)}%)`
+                      : formatMoney(riskProfile.max_loss_amount)}
+                  </strong>
                 </div>
                 <div>
                   <small>ML Risk Score:</small>
@@ -382,11 +344,33 @@ export default function Portfolio() {
               </div>
             </div>
           )}
+
+          {history.length > 0 && (
+            <div className="active-risk-mini-card" style={{ marginTop: "16px" }}>
+              <span className="eyebrow">SAVED HISTORY ({history.length})</span>
+              <div className="select-wrap" style={{ marginTop: "8px" }}>
+                <select
+                  value={activePortfolio?.id || ""}
+                  onChange={(e) => loadPortfolioDetails(Number(e.target.value))}
+                >
+                  {history.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      #{item.id} · {item.optimization_mode} · {formatMoney(item.investment_amount)} (Score {item.risk_score}/10)
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Right Column: Optimization Results & Allocations */}
         <div className="portfolio-results-stack">
-          {activePortfolio ? (
+          {loadingHistory && !activePortfolio ? (
+            <div className="loading-card content-card">
+              <span className="spinner" /> Loading saved portfolios…
+            </div>
+          ) : activePortfolio ? (
             <>
               {/* Key ML Performance Metrics Banner */}
               <div className="portfolio-metrics-card content-card">
@@ -394,9 +378,11 @@ export default function Portfolio() {
                   <div>
                     <span className="eyebrow">ML OPTIMIZATION METRICS</span>
                     <h2>Risk &amp; Return Projections</h2>
+                    <p className="tiny-muted">{activePortfolio.method}</p>
                   </div>
                   <span className="opt-mode-tag">
-                    {OPTIMIZATION_MODES.find((m) => m.value === activePortfolio.optimization_mode)?.label || activePortfolio.optimization_mode}
+                    {OPTIMIZATION_MODES.find((m) => m.value === activePortfolio.optimization_mode)?.label ||
+                      activePortfolio.optimization_mode}
                   </span>
                 </div>
 
@@ -412,7 +398,7 @@ export default function Portfolio() {
                   <div className="metric-box">
                     <span className="metric-label">ANNUAL VOLATILITY</span>
                     <strong>{formatPercent(activePortfolio.expected_annual_volatility_pct)}</strong>
-                    <span className="metric-sub">Standard deviation ($\sigma$)</span>
+                    <span className="metric-sub">Standard deviation (σ)</span>
                   </div>
 
                   <div className="metric-box">
@@ -424,9 +410,11 @@ export default function Portfolio() {
                   </div>
 
                   <div className="metric-box">
-                    <span className="metric-label">1-MONTH 95% VaR</span>
-                    <strong>{formatPercent(activePortfolio.value_at_risk_1m_95pct)}</strong>
-                    <span className="metric-sub">Max monthly loss bound</span>
+                    <span className="metric-label">1-MONTH 99% VaR</span>
+                    <strong>{formatPercent(activePortfolio.value_at_risk_1m_99pct)}</strong>
+                    <span className="metric-sub">
+                      95% VaR: {formatPercent(activePortfolio.value_at_risk_1m_95pct)}
+                    </span>
                   </div>
                 </div>
 
@@ -450,11 +438,10 @@ export default function Portfolio() {
                   </span>
                 </div>
 
-                {/* Visual Stacked Multi-Color Progress Bar */}
                 <div className="allocation-bar-visual-large">
                   {allocations.map((alloc) => {
                     const meta = ASSET_META[alloc.asset_code] || {
-                      name: alloc.asset_code,
+                      name: alloc.asset_name || alloc.asset_code,
                       color: "#477451",
                     };
                     const wt = Number(alloc.weight_percent || 0);
@@ -467,15 +454,14 @@ export default function Portfolio() {
                           width: `${wt}%`,
                           backgroundColor: meta.color,
                         }}
-                        title={`${meta.name}: ${wt.toFixed(1)}% (${formatMoney(alloc.allocated_amount)})`}
+                        title={`${meta.name}: ${wt.toFixed(2)}% (${formatMoney(alloc.allocated_amount)})`}
                       >
-                        {wt >= 12 && `${wt.toFixed(0)}%`}
+                        {wt >= 12 && `${wt.toFixed(1)}%`}
                       </div>
                     );
                   })}
                 </div>
 
-                {/* Allocation Table Breakdown */}
                 <div className="holdings-table-wrap" style={{ marginTop: "24px" }}>
                   <table className="holdings-table">
                     <thead>
@@ -484,13 +470,13 @@ export default function Portfolio() {
                         <th>Category</th>
                         <th>Weight</th>
                         <th>Target Allocation</th>
-                        <th>Forecast Return</th>
+                        <th>ML Forecast</th>
                       </tr>
                     </thead>
                     <tbody>
                       {allocations.map((alloc) => {
                         const meta = ASSET_META[alloc.asset_code] || {
-                          name: alloc.asset_code,
+                          name: alloc.asset_name || alloc.asset_code,
                           category: alloc.category || "Asset",
                           icon: "•",
                           color: "#477451",
@@ -507,14 +493,14 @@ export default function Portfolio() {
                                   {meta.icon}
                                 </span>
                                 <div>
-                                  <strong>{meta.name}</strong>
+                                  <strong>{alloc.asset_name || meta.name}</strong>
                                   <small className="tiny-muted">{alloc.asset_code}</small>
                                 </div>
                               </div>
                             </td>
                             <td>
                               <span className="asset-badge badge-default">
-                                {meta.category}
+                                {alloc.category || meta.category}
                               </span>
                             </td>
                             <td>
@@ -523,7 +509,7 @@ export default function Portfolio() {
                                   className="weight-color-dot"
                                   style={{ backgroundColor: meta.color }}
                                 />
-                                <strong>{wt.toFixed(1)}%</strong>
+                                <strong>{wt.toFixed(2)}%</strong>
                               </div>
                             </td>
                             <td>
@@ -539,6 +525,52 @@ export default function Portfolio() {
                   </table>
                 </div>
               </div>
+
+              {comparison && Array.isArray(comparison.items) && comparison.items.length > 0 && (
+                <div className="content-card">
+                  <div className="card-heading">
+                    <div>
+                      <span className="eyebrow">HOLDINGS COMPARISON</span>
+                      <h2>Current vs. Recommended</h2>
+                    </div>
+                    <span className="total-cap-badge">
+                      Recorded Net Worth: {formatMoney(comparison.net_worth)}
+                    </span>
+                  </div>
+                  <div className="holdings-table-wrap">
+                    <table className="holdings-table">
+                      <thead>
+                        <tr>
+                          <th>Asset Code</th>
+                          <th>Current Holdings</th>
+                          <th>Recommended</th>
+                          <th>Difference</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {comparison.items.map((item) => {
+                          const diff = Number(item.difference || 0);
+                          return (
+                            <tr key={item.asset_code}>
+                              <td>
+                                <strong>{item.asset_code}</strong>
+                              </td>
+                              <td>{formatMoney(item.current_value)}</td>
+                              <td>{formatMoney(item.recommended_value)}</td>
+                              <td>
+                                <strong style={{ color: diff >= 0 ? "var(--green)" : "#9c3d28" }}>
+                                  {diff >= 0 ? "+" : ""}
+                                  {formatMoney(diff)}
+                                </strong>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
             </>
           ) : (
             <div className="empty-state content-card">

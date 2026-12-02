@@ -97,7 +97,10 @@ export default function Dashboard() {
   }, [token]);
 
   const totalTarget = goals.reduce((sum, goal) => sum + Number(goal.target_amount || 0), 0);
-  const totalHoldingsInvested = holdings.reduce((sum, h) => sum + Number(h.invested_value || 0), 0);
+  const totalHoldingsCurrent = holdings.reduce(
+    (sum, h) => sum + Number(h.current_value ?? h.purchase_value ?? 0),
+    0
+  );
   const userName = user?.email ? user.email.split("@")[0] : "Investor";
 
   // Find nearest upcoming goal
@@ -115,10 +118,17 @@ export default function Dashboard() {
   // Determine risk profile style
   let riskStyleName = "Not Set";
   if (risk) {
-    const horizon = Number(risk.investment_horizon_years || 5);
-    if (horizon <= 3) riskStyleName = "Conservative (Capital Preservation)";
-    else if (horizon <= 8) riskStyleName = "Moderate (Balanced Growth)";
-    else riskStyleName = "Aggressive (High Growth)";
+    const score = risk.calculated_risk_score != null ? Number(risk.calculated_risk_score) : null;
+    if (score !== null) {
+      if (score <= 3) riskStyleName = "Conservative (Capital Preservation)";
+      else if (score <= 7) riskStyleName = "Moderate (Balanced Growth)";
+      else riskStyleName = "Aggressive (High Growth)";
+    } else {
+      const horizon = Number(risk.investment_horizon_years || 5);
+      if (horizon <= 3) riskStyleName = "Conservative (Capital Preservation)";
+      else if (horizon <= 8) riskStyleName = "Moderate (Balanced Growth)";
+      else riskStyleName = "Aggressive (High Growth)";
+    }
   }
 
   return (
@@ -152,7 +162,7 @@ export default function Dashboard() {
           <div className="stats-grid">
             <article className="stat-card stat-primary">
               <span className="stat-label">RECORDED HOLDINGS</span>
-              <strong>{formatMoney(totalHoldingsInvested)}</strong>
+              <strong>{formatMoney(totalHoldingsCurrent)}</strong>
               <span className="stat-caption">{holdings.length} asset(s) tracked in portfolio</span>
               <span className="stat-watermark">₹</span>
             </article>

@@ -8,6 +8,7 @@ from models.risk_profile import RiskProfile
 from models.portfolio import Portfolio
 from models.portfolio_allocation import PortfolioAllocation
 
+from core.risk_math import resolve_effective_loss_bounds
 from ml.pipeline import run_pipeline
 
 
@@ -101,7 +102,10 @@ def _validate_ml_result(result, investment_amount, risk_score):
         raise PortfolioOptimizationError("ML returned an invalid VaR status")
 
     if status != "SATISFIED":
-        raise PortfolioOptimizationError("ML could not satisfy the VaR constraint")
+        raise PortfolioOptimizationError(
+            "ML could not satisfy the VaR 99% maximum loss constraint. "
+            "Increase your maximum loss tolerance or choose Minimum Variance mode."
+        )
 
     allocations = result["allocations"]
 
@@ -153,9 +157,10 @@ def _validate_ml_result(result, investment_amount, risk_score):
         if amount < 0:
             raise PortfolioOptimizationError("Allocation amount cannot be negative")
 
-        if amount != (investment_amount * weight / Decimal("100")).quantize(
+        expected_amount = (investment_amount * weight / Decimal("100")).quantize(
             Decimal("0.01")
-        ):
+        )
+        if abs(amount - expected_amount) > Decimal("0.05"):
             raise PortfolioOptimizationError("Allocation amount does not match its weight")
 
         if not expected_return.is_finite():
@@ -222,18 +227,14 @@ def create_optimized_portfolio(
 
     risk_score = int(risk_score)
 
-    max_loss = _to_decimal(
-        risk_profile.max_loss_amount,
-        "maximum loss amount",
-    )
-
-    if max_loss <= 0 or max_loss > amount:
-        raise PortfolioValidationError(
-            "Maximum loss must be positive and cannot exceed investment amount"
+    try:
+        _, _, max_loss_tolerance_pct = resolve_effective_loss_bounds(
+            investment_amount=amount,
+            stored_max_loss_amount=risk_profile.max_loss_amount,
+            stored_max_loss_percentage=getattr(risk_profile, "max_loss_percentage", None),
         )
-
-    # The ML optimizer expects a fraction, not an INR amount.
-    max_loss_tolerance_pct = float(max_loss / amount)
+    except ValueError as exc:
+        raise PortfolioValidationError(str(exc)) from exc
 
     try:
         result = run_pipeline(

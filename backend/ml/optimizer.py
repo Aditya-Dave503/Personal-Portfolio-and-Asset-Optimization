@@ -27,7 +27,6 @@ try:
         resolve_data_directory,
     )
     from .ml_engine import predict_asset_return, train_and_forecast_all
-    from .train_model import download_prices, create_features
 except ImportError:
     from indian_market_data import (
         ASSET_METADATA,
@@ -35,7 +34,6 @@ except ImportError:
         resolve_data_directory,
     )
     from ml_engine import predict_asset_return, train_and_forecast_all
-    from train_model import download_prices, create_features
 
 MODEL_DIR = os.path.join(os.path.dirname(__file__), "saved_models")
 
@@ -72,16 +70,9 @@ def load_ml_expected_returns(tickers: list) -> Tuple[np.ndarray, np.ndarray]:
                     ret_dict = predict_asset_return(t, market_df[t])
                     ann_ret = ret_dict["annualized_expected_return"]
                 else:
-                    prices = download_prices(t)
-                    df = create_features(prices)
-                    if feature_cols:
-                        X_latest = df.iloc[[-1]][feature_cols]
-                        pred_21d = float(model.predict(X_latest)[0])
-                    else:
-                        pred_21d = 0.01
-                    ann_ret = float(np.clip(pred_21d * 12.0, -0.20, 0.30))
-            except Exception:
-                ann_ret = 0.10
+                    raise ValueError(f"Market series unavailable for {t}")
+            except Exception as exc:
+                raise RuntimeError(f"Failed to run ML inference for {t}") from exc
 
             expected_returns.append(ann_ret)
             uncertainties.append(res_var)

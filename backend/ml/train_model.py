@@ -13,14 +13,17 @@ environment's installed scikit-learn version:
 import sys
 from pathlib import Path
 
-# Add current ml package directory to sys.path
-_ML_DIR = str(Path(__file__).resolve().parent)
-if _ML_DIR not in sys.path:
-    sys.path.insert(0, _ML_DIR)
-
-from indian_market_data import resolve_data_directory
-from ml_engine import train_and_forecast_all
-from risk_profiler import train_risk_profiling_model
+try:
+    from .indian_market_data import resolve_data_directory
+    from .ml_engine import calculate_spearman_ic, train_and_forecast_all
+    from .risk_profiler import train_risk_profiling_model
+except ImportError:
+    _ML_DIR = str(Path(__file__).resolve().parent)
+    if _ML_DIR not in sys.path:
+        sys.path.insert(0, _ML_DIR)
+    from indian_market_data import resolve_data_directory
+    from ml_engine import calculate_spearman_ic, train_and_forecast_all
+    from risk_profiler import train_risk_profiling_model
 
 
 def retrain_all_production_models():
@@ -38,7 +41,10 @@ def retrain_all_production_models():
     data_dir = resolve_data_directory()
     predictions, market_df = train_and_forecast_all(data_dir=data_dir, retrain=True)
     for asset, v in predictions.items():
-        print(f"      - {asset}: Ann. Return={v.get('annualized_expected_return', 0.12):.2%}, 21d Forecast={v.get('predicted_21d_return', 0.01):.2%}")
+        print(
+            f"      - {asset}: Ann. Return={v.get('annualized_expected_return', 0.0):.2%}, "
+            f"21d Forecast={v.get('pred_21d_pct', 0.0):.2f}%"
+        )
 
     print("=" * 65)
     print("All production model artifacts successfully serialized!")
