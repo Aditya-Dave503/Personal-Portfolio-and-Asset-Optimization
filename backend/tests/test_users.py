@@ -1,11 +1,7 @@
-from fastapi.testclient import TestClient
 from uuid import uuid4
-from main import app
 
 
-client = TestClient(app)
-
-def test_create_user():
+def test_create_user(client):
     email = f"test_{uuid4().hex}@example.com"
 
     response = client.post(
@@ -24,12 +20,13 @@ def test_create_user():
     assert data["email"] == email
     assert "password_hash" not in data
 
-def test_get_user_requires_authentication():
+
+def test_get_user_requires_authentication(client):
     response = client.get("/api/v1/users/1")
     assert response.status_code in (401, 403)
 
 
-def test_duplicate_email():
+def test_duplicate_email(client):
     email = f"duplicate_{uuid4().hex}@example.com"
 
     first_response = client.post(
@@ -53,7 +50,8 @@ def test_duplicate_email():
     assert second_response.status_code == 409
     assert second_response.json()["detail"] == "Email already registered"
 
-def test_invalid_email():
+
+def test_invalid_email(client):
     response = client.post(
         "/api/v1/users/",
         json={
@@ -65,6 +63,6 @@ def test_invalid_email():
     assert response.status_code == 422
 
 
-def test_missing_user():
+def test_missing_user(client):
     response = client.get("/api/v1/users/999999")
     assert response.status_code in (401, 403)

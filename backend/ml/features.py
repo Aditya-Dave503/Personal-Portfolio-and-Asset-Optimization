@@ -9,7 +9,6 @@ real-time inference on the most recent market date.
 from typing import Tuple, List, Optional
 import numpy as np
 import pandas as pd
-import yfinance as yf
 
 
 # Default 3-asset macro universe (Silver 'SLV' is deliberately excluded).
@@ -29,6 +28,14 @@ def download_historical_prices(
     interval: str = "1d"
 ) -> pd.Series:
     """Download clean, split-and-dividend adjusted closing prices."""
+    try:
+        import yfinance as yf
+    except ImportError as exc:
+        raise ImportError(
+            "yfinance is required for downloading live historical prices. "
+            "Install with: pip install yfinance"
+        ) from exc
+
     data = yf.download(
         ticker,
         period=period,
