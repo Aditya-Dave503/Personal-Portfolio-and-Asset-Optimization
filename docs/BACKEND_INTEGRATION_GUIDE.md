@@ -110,14 +110,14 @@ Below are minor suggestions to help the backend team streamline the integration:
 
 To test integration between frontend and backend:
 
-1. Ensure the Neon PostgreSQL project is active and accessible.
-2. Configure `backend/.env` with the Neon PostgreSQL connection URI and a secure `JWT_SECRET_KEY`.
+1. Ensure the Supabase PostgreSQL project is active and accessible.
+2. Configure `backend/.env` with the Supabase PostgreSQL connection URI and a secure `JWT_SECRET_KEY`.
 3. Ensure `.env` is excluded from Git and never commit database credentials.
 4. Apply database migrations using `python -m alembic upgrade head`.
 5. Start the backend: `uvicorn main:app --reload --port 8000` from the `backend/` directory.
 6. Start the frontend: `npm run dev` from the `frontend/` directory.
 7. Open `http://localhost:5173`, register a user, log in, create a goal, and submit risk preferences.
 
-**Database:** Neon-hosted PostgreSQL (not local PostgreSQL).
+**Database:** Supabase-hosted PostgreSQL (not local PostgreSQL).
 
 **Migration management:** Alembic.
