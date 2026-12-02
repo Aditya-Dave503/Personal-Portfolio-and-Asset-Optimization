@@ -110,3 +110,13 @@ def test_extract_asset_features_without_macro_and_auto_dir_forecast(
     preds, _ = ml_engine.train_and_forecast_all(data_dir=None, retrain=True)
     assert len(preds) == 4
 
+
+def test_calculate_spearman_ic_edge_cases():
+    """Verify Spearman Information Coefficient handles monotonic, inverted, constant, and NaN inputs."""
+    assert ml_engine.calculate_spearman_ic([1, 2, 3, 4], [10, 20, 30, 40]) == pytest.approx(1.0)
+    assert ml_engine.calculate_spearman_ic([1, 2, 3, 4], [40, 30, 20, 10]) == pytest.approx(-1.0)
+    assert ml_engine.calculate_spearman_ic([1, 1, 1], [1, 2, 3]) == 0.0
+    assert ml_engine.calculate_spearman_ic([1, 2, 3], [5, 5, 5]) == 0.0
+    assert ml_engine.calculate_spearman_ic([np.nan, np.nan], [1.0, 2.0]) == 0.0
+
+

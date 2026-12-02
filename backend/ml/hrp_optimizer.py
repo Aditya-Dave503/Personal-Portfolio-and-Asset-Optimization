@@ -88,7 +88,8 @@ def compute_cluster_variance(cov: np.ndarray, cluster_indices: List[int]) -> flo
     where w_i = (1 / sigma_i^2) / sum(1 / sigma_j^2).
     """
     cov_sub = cov[np.ix_(cluster_indices, cluster_indices)]
-    inv_diag = 1.0 / np.diag(cov_sub)
+    diag = np.maximum(np.diag(cov_sub), 1e-12)
+    inv_diag = 1.0 / diag
     w = inv_diag / np.sum(inv_diag)
     cluster_var = float(w @ cov_sub @ w)
     return max(cluster_var, 1e-12)
@@ -208,8 +209,9 @@ def hrp_optimize(
     if n_assets == 1:
         return {names[0]: 1.0}
 
-    cov = cov_df.values
-    corr = corr_df.values
+    cov = np.nan_to_num(cov_df.values, nan=0.0)
+    corr = np.nan_to_num(corr_df.values, nan=0.0)
+    np.fill_diagonal(corr, 1.0)
 
     # Step 1: Distance Matrix
     dist = compute_correlation_distance(corr)
@@ -232,5 +234,10 @@ def hrp_optimize(
     else:
         normalized = raw_weights / sum_w
 
-    return {name: float(round(w, 6)) for name, w in zip(names, normalized)}
+    rounded = [float(round(w, 6)) for w in normalized]
+    if rounded:
+        largest_idx = int(np.argmax(normalized))
+        rounded[largest_idx] = float(round(rounded[largest_idx] + (1.0 - sum(rounded)), 6))
+
+    return {name: w for name, w in zip(names, rounded)}
 

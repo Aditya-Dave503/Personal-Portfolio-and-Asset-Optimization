@@ -106,3 +106,36 @@ def test_simulate_all_crises(monkeypatch: pytest.MonkeyPatch):
     assert results["2020_COVID"]["data_source_used"] == "local_csv"
     assert results["2008_GFC"]["data_source_used"] == "yfinance_api"
 
+
+def test_fetch_crisis_data_via_yfinance_valid_and_empty(monkeypatch: pytest.MonkeyPatch):
+    """Verify yfinance price-to-return transformation and empty-download error handling."""
+    import sys
+    import types
+
+    dates = pd.bdate_range("2008-01-01", periods=10)
+    mock_close = pd.DataFrame({
+        "^NSEI": [100.0 + i for i in range(10)],
+        "GC=F": [800.0 + (2.0 * i) for i in range(10)],
+    }, index=dates)
+    mock_download_df = pd.concat({"Close": mock_close}, axis=1)
+
+    fake_yf = types.SimpleNamespace(download=lambda *args, **kwargs: mock_download_df)
+    monkeypatch.setitem(sys.modules, "yfinance", fake_yf)
+
+    assets = ["NIFTY_EQUITIES", "MUTUAL_FUNDS", "MCX_GOLD", "GOVT_10Y_GSEC"]
+    crisis_df = cs.fetch_crisis_data_via_yfinance("2008-01-01", "2008-01-15", assets)
+    assert list(crisis_df.columns) == assets
+    assert len(crisis_df) == 9
+    assert crisis_df["GOVT_10Y_GSEC"].to_numpy() == pytest.approx(0.075 / 252.0)
+
+    fake_yf_empty = types.SimpleNamespace(download=lambda *args, **kwargs: pd.DataFrame())
+    monkeypatch.setitem(sys.modules, "yfinance", fake_yf_empty)
+    with pytest.raises(RuntimeError, match="Unable to fetch historical crisis data"):
+        cs.fetch_crisis_data_via_yfinance("2008-01-01", "2008-01-15", assets)
+
+
+def test_get_crisis_returns_unknown_key_raises():
+    with pytest.raises(KeyError, match="Unknown crisis key"):
+        cs.get_crisis_returns("UNKNOWN_CRISIS_1929")
+
+

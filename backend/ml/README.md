@@ -19,7 +19,7 @@ The current implementation represents a comprehensive upgrade over earlier itera
 | **Search & Optimization** | Random Dirichlet weight generation often missing constrained frontiers. | Differential Evolution (`scipy.optimize.differential_evolution`) combined with intelligent stratified candidate seeding and strict box-constraint enforcement. |
 | **Risk Architecture** | Basic demographic score calculation without loss translation. | Validated continuous scoring ($R_u \in [0, 1]$) mapped to 10 discrete tiers; dynamic INR maximum loss conversion; 99% Value-at-Risk ($VaR_{99\%}$) budget constraints with fallback. |
 | **Portfolio Monitoring** | Static allocation snapshot. | Smart self-financing rebalancer ($\sum \text{Buy} = \sum \text{Sell}$); 2-state Gaussian HMM regime detection; Basel-III regulatory backtesting (Kupiec POF, Christoffersen independence, traffic lights); Fisher inflation accounting. |
-| **Test Verification** | Minimal scattered tests. | Comprehensive test suite of 24 modules containing 159 automated unit, invariant, and latency tests with 100% pass rate. |
+| **Test Verification** | Minimal scattered tests. | Comprehensive test suite of 25 Python test modules (200 automated unit, adversarial, property-based, static AST, acceptance, and latency tests) with 100% pass rate and 87% coverage, plus use-case traceability in `tests/TEST_PLAN.md`. |
 
 ---
 
@@ -64,32 +64,35 @@ backend/ml/
 │   ├── raw/                           # Raw multi-asset Indian market data
 │   └── processed/                     # Synchronized monthly returns & features
 ├── saved_models/                      # Persisted production model bundles (.joblib)
-├── tests/                             # Consolidated test suite (24 modules, 159 tests)
-│   ├── conftest.py                    # Shared fixtures and isolated paths
-│   ├── test_crisis_simulator.py       # Historical crisis stress-testing
-│   ├── test_data_integrity.py         # Schema, silver exclusion, bond math
-│   ├── test_feature_causality.py      # Zero-lookahead feature timing
-│   ├── test_goal_simulator.py         # Vectorized wealth accumulation
-│   ├── test_hrp_optimizer.py          # Hierarchical Risk Parity clustering
-│   ├── test_indian_market_data.py     # Data ingestion and cleaning
-│   ├── test_inflation_calculator.py   # Fisher equation & real wealth discounting
-│   ├── test_ml_edge_cases.py          # Input boundary & exception handling
-│   ├── test_ml_engine.py             # Feature engineering & walk-forward CV
-│   ├── test_ml_models.py              # Model persistence & clamping
-│   ├── test_ml_models_and_profiler.py # Scoring, demographic bounds
-│   ├── test_ml_pipeline.py            # End-to-end integration & invariants
-│   ├── test_ml_unit_and_causality.py  # Mathematical invariants & causality
-│   ├── test_optimizer_engine.py       # Optimization mode invariants
-│   ├── test_optimizers_and_nfr.py     # Black-Litterman theorems & NFR latency
-│   ├── test_pipeline.py               # Orchestration pipeline CLI tests
-│   ├── test_portfolio_optimizer.py    # Allocation bounds & VaR fallback
-│   ├── test_predict.py                # Return prediction service
-│   ├── test_rebalancer.py             # Self-financing drift rebalancer
-│   ├── test_regime_hmm.py             # Gaussian HMM regime switching
-│   ├── test_regulatory_var.py         # Basel-III Kupiec & Christoffersen tests
-│   ├── test_risk_profiler.py          # Synthetic calibration & scoring
-│   ├── test_tail_risk.py              # Cornish-Fisher expansion & CVaR
-│   └── test_xai_explainer.py          # Feature attribution & explanations
+├── tests/                                  # Consolidated test suite (25 modules, 200 tests)
+│   ├── README.md                           # Summary of test suite changes and coverage
+│   ├── TEST_PLAN.md                        # Use-case scenario -> test case traceability matrix
+│   ├── conftest.py                         # Shared fixtures and isolated paths
+│   ├── test_adversarial_and_boundaries.py  # Equivalence partitions, boundaries & failure tests
+│   ├── test_crisis_simulator.py            # Historical crisis stress-testing
+│   ├── test_defect_clusters_coverage.py    # Defect-cluster coverage (DE, optimizer, train_model)
+│   ├── test_goal_simulator.py              # Vectorized wealth accumulation
+│   ├── test_hrp_optimizer.py               # Hierarchical Risk Parity clustering
+│   ├── test_indian_market_data.py          # Data ingestion and cleaning
+│   ├── test_inflation_calculator.py        # Fisher equation & real wealth discounting
+│   ├── test_ml_edge_cases.py               # Input boundary & exception handling
+│   ├── test_ml_engine.py                  # Feature engineering & walk-forward CV
+│   ├── test_ml_models_and_profiler.py      # Scoring, demographic bounds
+│   ├── test_ml_pipeline.py                 # End-to-end integration & invariants
+│   ├── test_ml_unit_and_causality.py       # Mathematical invariants & causality
+│   ├── test_optimizers_and_nfr.py          # Black-Litterman theorems & NFR latency
+│   ├── test_pipeline.py                    # Orchestration pipeline CLI tests
+│   ├── test_portfolio_optimizer.py         # Allocation bounds & VaR fallback
+│   ├── test_predict.py                     # Live estimator inference & bundle validation
+│   ├── test_property_and_mutation.py       # Randomized property fuzzing & mutation sensitivity
+│   ├── test_rebalancer.py                  # Self-financing drift rebalancer & threshold bounds
+│   ├── test_regime_hmm.py                  # Gaussian HMM regime switching
+│   ├── test_regulatory_var.py              # Basel-III Kupiec & Christoffersen tests
+│   ├── test_risk_profiler.py               # Synthetic calibration & scoring
+│   ├── test_static_and_hygiene.py          # Static AST, compilation & code hygiene gate
+│   ├── test_tail_risk.py                   # Cornish-Fisher expansion & CVaR
+│   ├── test_use_case_acceptance.py         # Use-case flows & backend service contract checks
+│   └── test_xai_explainer.py               # Feature attribution & explanations
 ├── crisis_simulator.py                # Historical crisis playback engine
 ├── data_loader.py                     # Asset data loader utilities
 ├── demo_all_features.py               # Interactive demonstration script
@@ -116,7 +119,7 @@ backend/ml/
 
 ## 5. Verification & Testing
 
-The entire suite of **159 automated tests** can be executed directly with pytest:
+The entire suite of **200 automated tests** across **25 test modules** can be executed directly with pytest:
 
 ```powershell
 # Navigate to the ML module directory
@@ -128,8 +131,8 @@ python -m pytest tests -v
 
 ### Execution Guarantee
 ```
-===================== 159 passed, 275 warnings in 30.18s =====================
+======================= 200 passed, 1 warning in 37.92s =======================
 ```
-* **Coverage Scope:** Data integrity, feature causality, numerical theorems, optimization invariants, risk constraints, drift rebalancing, regime detection, regulatory hypothesis testing, and NFR-01 latency benchmarks (< 1.8s).
+* **Coverage Scope (87% total):** Static AST hygiene, data integrity, feature causality, numerical theorems, equivalence/boundary partitioning, randomized property fuzzing, mutation sensitivity, defect-clustered Differential Evolution & risk models, drift rebalancing, regime detection, regulatory hypothesis testing, use-case acceptance contracts, and NFR-01 latency benchmarks (< 1.8s).
 * **Defensive Resilience:** All path resolution logic automatically handles diverse execution contexts, preventing permission denials and ensuring deterministic test reproducibility.
 

@@ -104,7 +104,7 @@ def calculate_portfolio_drift(
             drift_pct=round(drift_pp, 2),
         ))
 
-    rebalance_needed = bool(max_drift >= threshold_pct)
+    rebalance_needed = bool(round(max_drift, 6) >= threshold_pct)
 
     # Invariant: Net cash impact must sum to 0.0 within numerical rounding
     net_impact = round(sum(

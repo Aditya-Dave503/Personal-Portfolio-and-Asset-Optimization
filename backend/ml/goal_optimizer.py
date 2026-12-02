@@ -325,13 +325,14 @@ def create_candidate_weights(
             )
         )
 
+        min_funds = max(1, total_assets - len(stock_names))
         max_funds = min(len(fund_names), total_assets - 1)
 
-        if max_funds < 1:
+        if max_funds < min_funds:
             continue
 
         fund_count = int(
-            rng.integers(1, max_funds + 1)
+            rng.integers(min_funds, max_funds + 1)
         )
 
         stock_count = total_assets - fund_count
