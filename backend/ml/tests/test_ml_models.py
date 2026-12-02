@@ -14,7 +14,7 @@ def data_setup():
     macro_df = load_macro_yield_features(data_dir)
     return market_df, macro_df
 
-def test_walk_forward_cv_metrics(data_setup):
+def test_walk_forward_cv_metrics(data_setup, isolated_model_dir):
     """Verify walk-forward cross validation computes MAE, RMSE, hit rate, and positive residual variance."""
     market_df, macro_df = data_setup
     bundle = train_asset_model(
@@ -28,6 +28,7 @@ def test_walk_forward_cv_metrics(data_setup):
     assert bundle["cv_rmse"] > 0
     assert 0.0 <= bundle["hit_rate"] <= 1.0
     assert bundle["residual_variance_21d"] > 0, "Residual variance must be strictly positive!"
+    assert (isolated_model_dir / "NIFTY_EQUITIES_model.joblib").exists()
 
 def test_prediction_bounded_output(data_setup):
     """Verify that predictions are clamped to realistic institutional bounds [-25%, +35%]."""
