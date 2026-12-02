@@ -29,11 +29,13 @@ function formatMoney(amount) {
 function getCountdown(targetDateStr) {
   if (!targetDateStr) return { text: "", isUrgent: false };
   const now = new Date();
+  const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const target = new Date(`${targetDateStr}T00:00:00`);
-  const diffMs = target.getTime() - now.getTime();
-  const diffDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+  const diffMs = target.getTime() - todayMidnight.getTime();
+  const diffDays = Math.round(diffMs / (1000 * 60 * 60 * 24));
 
-  if (diffDays <= 0) return { text: "Target date reached", isUrgent: true };
+  if (diffDays < 0) return { text: "Target date passed", isUrgent: true };
+  if (diffDays === 0) return { text: "Due today", isUrgent: true };
   if (diffDays <= 90) return { text: `${diffDays} days left`, isUrgent: true };
 
   const months = Math.floor(diffDays / 30.4375);
@@ -173,7 +175,13 @@ export default function Goals() {
   const [simError, setSimError] = useState("");
   const [simResult, setSimResult] = useState(null);
 
-  const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const todayStr = useMemo(() => {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  }, []);
 
   async function loadGoals() {
     try {
@@ -749,7 +757,7 @@ export default function Goals() {
                 Expected Return (% p.a.)
                 <input
                   type="number"
-                  step="0.1"
+                  step="0.01"
                   min="-20"
                   max="40"
                   value={simForm.expected_annual_return_pct}
@@ -763,7 +771,7 @@ export default function Goals() {
                 Volatility (% p.a.)
                 <input
                   type="number"
-                  step="0.1"
+                  step="0.01"
                   min="0"
                   max="60"
                   value={simForm.annual_volatility_pct}
@@ -777,7 +785,7 @@ export default function Goals() {
                 CPI Inflation (% p.a.)
                 <input
                   type="number"
-                  step="0.1"
+                  step="0.01"
                   min="0"
                   max="20"
                   value={simForm.cpi_inflation_rate_pct}

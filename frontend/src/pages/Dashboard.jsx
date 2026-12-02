@@ -188,7 +188,7 @@ export default function Dashboard() {
 
             <article className="stat-card">
               <span className="stat-label">FINANCIAL GOALS</span>
-              <strong>{goals.length.toString().padStart(2, "0")}</strong>
+              <strong>{goals.length}</strong>
               <span className="stat-caption">Total Target: {formatMoney(totalTarget)}</span>
               <span className="stat-watermark">◎</span>
             </article>
@@ -231,7 +231,7 @@ export default function Dashboard() {
                 Optimize Portfolio <span>↗</span>
               </Link>
               <Link to="/holdings" className="button button-small button-quiet">
-                + Record Holding <span>+</span>
+                + Record Holding <span>↗</span>
               </Link>
               <Link to="/goals" className="button button-small button-quiet">
                 + Add Financial Goal <span>↗</span>

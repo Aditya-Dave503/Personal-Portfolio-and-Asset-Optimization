@@ -537,9 +537,9 @@ export default function Portfolio() {
                                 <span className="holding-icon" style={{ color: meta.color }}>
                                   {meta.icon}
                                 </span>
-                                <div>
+                                <div className="asset-name-stack">
                                   <strong>{alloc.asset_name || meta.name}</strong>
-                                  <small className="tiny-muted">{alloc.asset_code}</small>
+                                  <span className="asset-code-chip">{alloc.asset_code}</span>
                                 </div>
                               </div>
                             </td>

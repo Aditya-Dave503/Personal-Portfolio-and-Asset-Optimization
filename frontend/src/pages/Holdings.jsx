@@ -281,14 +281,14 @@ export default function Holdings() {
 
         <article className="stat-card">
           <span className="stat-label">TOTAL HOLDINGS</span>
-          <strong>{holdings.length.toString().padStart(2, "0")}</strong>
+          <strong>{holdings.length}</strong>
           <span className="stat-caption">Individual instruments tracked</span>
           <span className="stat-watermark">◎</span>
         </article>
 
         <article className="stat-card">
           <span className="stat-label">ASSET CATEGORIES</span>
-          <strong>{assetCodesPresent.toString().padStart(2, "0")}</strong>
+          <strong>{assetCodesPresent}</strong>
           <span className="stat-caption">Distinct asset codes held</span>
           <span className="stat-watermark">⌁</span>
         </article>
@@ -443,9 +443,9 @@ export default function Holdings() {
 
         {/* Right Column: Holdings List and Filters */}
         <section className="goal-list-section">
-          <div className="goals-controls-card">
+          <div className="goals-controls-card content-card">
             <div className="filter-controls-row">
-              <div className="search-box-wrap">
+              <div className="search-box">
                 <span className="search-icon">🔍</span>
                 <input
                   type="text"
@@ -453,9 +453,19 @@ export default function Holdings() {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                 />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    className="clear-search-btn"
+                    onClick={() => setSearchQuery("")}
+                    title="Clear search"
+                  >
+                    ×
+                  </button>
+                )}
               </div>
 
-              <div className="category-filter-pills">
+              <div className="filter-pills-row">
                 <button
                   type="button"
                   className={`filter-pill ${filterCode === "all" ? "filter-pill-active" : ""}`}
@@ -528,9 +538,9 @@ export default function Holdings() {
                         <td>
                           <div className="holding-name-cell">
                             <span className="holding-icon">{preset.icon}</span>
-                            <div>
+                            <div className="asset-name-stack">
                               <strong>{h.instrument_name}</strong>
-                              <small className="tiny-muted">{h.asset_class}</small>
+                              <span className="tiny-muted">{h.asset_class}</span>
                             </div>
                           </div>
                         </td>

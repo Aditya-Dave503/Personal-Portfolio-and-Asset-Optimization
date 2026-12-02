@@ -87,8 +87,8 @@ export default function Layout({ children }) {
             </>
           ) : (
             <>
-              <a href="#how-it-works">How It Works</a>
-              <a href="#benefits">Benefits</a>
+              <Link to="/#how-it-works">How It Works</Link>
+              <Link to="/#benefits">Benefits</Link>
               <Link to="/login" className="nav-login">
                 Log In
               </Link>

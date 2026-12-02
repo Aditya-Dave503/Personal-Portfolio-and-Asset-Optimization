@@ -331,6 +331,7 @@ export default function RiskProfile() {
                   <input
                     type="number"
                     min="1"
+                    max="9999999999.99"
                     step="0.01"
                     value={refInvestment}
                     onChange={(e) => handleRefInvestmentChange(e.target.value)}
@@ -384,6 +385,7 @@ export default function RiskProfile() {
                   <input
                     type="number"
                     min="1"
+                    max="9999999999.99"
                     step="0.01"
                     value={maxLoss}
                     onChange={(e) => handleMaxLossAmountChange(e.target.value)}

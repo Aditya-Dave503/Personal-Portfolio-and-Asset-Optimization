@@ -1796,3 +1796,128 @@ button.mode-option-card:focus-visible {
     grid-template-columns: 1fr;
   }
 }
+
+/* ---- Responsive & UI polish fixes ---- */
+html,
+body,
+.app-shell {
+  overflow-x: hidden;
+  max-width: 100%;
+}
+
+.status-pill {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.hero-art {
+  padding-top: 38px;
+}
+
+.art-card-top {
+  top: -10px;
+  right: 0;
+  z-index: 3;
+}
+
+.filter-controls-row {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.filter-controls-row .search-box {
+  width: 100%;
+  min-width: 0;
+}
+
+.asset-name-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.asset-code-chip {
+  display: inline-block;
+  align-self: flex-start;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+  letter-spacing: 0.4px;
+  color: #536858;
+  background: #f1f5ee;
+  border: 1px solid #dfe7dc;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+@media (min-width: 1025px) {
+  .stats-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1120px) {
+  .topbar {
+    height: auto;
+    min-height: 76px;
+    padding-block: 12px;
+    gap: 12px 20px;
+    flex-wrap: wrap;
+  }
+  .nav-links {
+    flex-wrap: wrap;
+    gap: 12px 18px;
+  }
+}
+
+@media (max-width: 1024px) {
+  .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 650px) {
+  .stats-grid {
+    grid-template-columns: 1fr;
+  }
+  .topbar {
+    flex-wrap: wrap;
+    padding: 14px 16px;
+    gap: 10px;
+  }
+  .nav-links {
+    width: 100%;
+    justify-content: flex-start;
+    gap: 10px 14px;
+  }
+  .nav-links a {
+    white-space: nowrap;
+  }
+  .nav-links > a[href*="#how-it-works"] {
+    display: inline-flex;
+  }
+  .hero-art {
+    padding-top: 48px;
+    margin-inline: 0;
+    width: 100%;
+    overflow: hidden;
+  }
+  .art-orbit {
+    width: min(300px, 82vw);
+    height: min(300px, 82vw);
+  }
+  .orbit-two {
+    width: min(240px, 66vw);
+    height: min(240px, 66vw);
+  }
+  .art-card-top {
+    top: 4px;
+    right: 4px;
+    width: 140px;
+    padding: 10px 12px;
+  }
+  .art-card-bottom {
+    left: 4px;
+    bottom: 4px;
+  }
+}
