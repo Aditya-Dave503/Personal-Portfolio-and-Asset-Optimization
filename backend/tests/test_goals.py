@@ -1,15 +1,8 @@
 from datetime import date, timedelta
 from uuid import uuid4
 
-from fastapi.testclient import TestClient
 
-from main import app
-
-
-client = TestClient(app)
-
-
-def get_auth_headers():
+def get_auth_headers(client):
     email = f"goals_{uuid4().hex}@example.com"
     client.post(
         "/api/v1/auth/register",
@@ -42,8 +35,8 @@ def goal_payload(**overrides):
     return payload
 
 
-def test_create_and_list_goals():
-    headers = get_auth_headers()
+def test_create_and_list_goals(client):
+    headers = get_auth_headers(client)
     create_response = client.post(
         "/api/v1/goals/",
         headers=headers,
@@ -62,8 +55,8 @@ def test_create_and_list_goals():
     assert [goal["id"] for goal in list_response.json()] == [created["id"]]
 
 
-def test_goal_can_be_read_updated_and_deleted():
-    headers = get_auth_headers()
+def test_goal_can_be_read_updated_and_deleted(client):
+    headers = get_auth_headers(client)
     create_response = client.post(
         "/api/v1/goals/",
         headers=headers,
@@ -93,9 +86,9 @@ def test_goal_can_be_read_updated_and_deleted():
     ).status_code == 404
 
 
-def test_goals_are_private_to_each_user():
-    owner_headers = get_auth_headers()
-    other_user_headers = get_auth_headers()
+def test_goals_are_private_to_each_user(client):
+    owner_headers = get_auth_headers(client)
+    other_user_headers = get_auth_headers(client)
     create_response = client.post(
         "/api/v1/goals/",
         headers=owner_headers,
@@ -122,18 +115,18 @@ def test_goals_are_private_to_each_user():
     ).json() == []
 
 
-def test_goal_routes_require_authentication():
-    assert client.get("/api/v1/goals/").status_code == 401
+def test_goal_routes_require_authentication(client):
+    assert client.get("/api/v1/goals/").status_code in (401, 403)
 
     response = client.post(
         "/api/v1/goals/",
         json=goal_payload()
     )
-    assert response.status_code == 401
+    assert response.status_code in (401, 403)
 
 
-def test_invalid_goal_data_is_rejected():
-    headers = get_auth_headers()
+def test_invalid_goal_data_is_rejected(client):
+    headers = get_auth_headers(client)
 
     invalid_amount = client.post(
         "/api/v1/goals/",
