@@ -64,7 +64,7 @@ def market_and_macro():
 # PHASE 3: ML MODEL TRAINING, WALK-FORWARD CV & INFERENCE TESTS
 # ============================================================================
 
-def test_phase3_walk_forward_cv_training_and_metrics(market_and_macro):
+def test_phase3_walk_forward_cv_training_and_metrics(market_and_macro, isolated_model_dir):
     """
     Verify train_asset_model executes chronological walk-forward TimeSeriesSplit CV
     and produces valid MAE, RMSE >= MAE, directional hit rate in [0, 1], and positive residual variance.
@@ -99,7 +99,7 @@ def test_phase3_walk_forward_cv_training_and_metrics(market_and_macro):
     assert 0.0 <= bundle["hit_rate"] <= 1.0
     assert bundle["residual_variance_21d"] > 0.0
     assert bundle["observations"] > 1500
-    assert (MODEL_DIR / "NIFTY_EQUITIES_model.joblib").exists()
+    assert (isolated_model_dir / "NIFTY_EQUITIES_model.joblib").exists()
 
 
 def test_phase3_predict_asset_return_clamping_and_freshness(market_and_macro):
@@ -170,13 +170,16 @@ def test_phase3_predict_service_legacy_mapping_and_slv_rejection():
     legacy_spy = predict_return("SPY")
     assert legacy_spy["asset_code"] == "NIFTY_EQUITIES"
 
-    # Train risk profiler explicitly with retrain=True to verify serialization path
-    retrained_model = train_risk_profiling_model(retrain=True)
-    assert retrained_model is not None
-
     # Unknown ticker raises FileNotFoundError
     with pytest.raises(FileNotFoundError, match="No trained model found"):
         predict_return("UNKNOWN_CRYPTO_TICKER")
+
+
+def test_phase3_risk_profiler_retrain_persistence(isolated_model_dir):
+    """Verify train_risk_profiling_model(retrain=True) serializes into isolated_model_dir."""
+    retrained_model = train_risk_profiling_model(retrain=True)
+    assert retrained_model is not None
+    assert (isolated_model_dir / "risk_profiling_model.joblib").exists()
 
 
 # ============================================================================

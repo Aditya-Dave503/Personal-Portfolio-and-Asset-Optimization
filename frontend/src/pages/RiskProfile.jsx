@@ -3,6 +3,13 @@ import { Link } from "react-router-dom";
 import { riskApi } from "../services/api.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import Notice from "../components/Notice.jsx";
+import {
+  applyMaxLossAmountChange,
+  applyMaxLossPctChange,
+  applyRefInvestmentChange,
+  buildAndValidateRiskPayload,
+  hydrateRiskForm,
+} from "../utils/riskLossMath.js";
 
 function formatMoney(amount) {
   return new Intl.NumberFormat("en-IN", {
@@ -93,17 +100,11 @@ export default function RiskProfile() {
   const [guideLossPct, setGuideLossPct] = useState(0.2);
 
   function hydrateFormFromProfile(data) {
-    const lossAmt = Number(data.max_loss_amount || 0);
-    const pct = data.max_loss_percentage != null ? Number(data.max_loss_percentage) : null;
-    setMaxLoss(lossAmt > 0 ? String(lossAmt) : "");
-    setHorizon(String(data.investment_horizon_years ?? "5"));
-    if (pct && pct > 0 && lossAmt > 0) {
-      setMaxLossPct(String(Number(pct.toFixed(2))));
-      setRefInvestment(String(Math.round((lossAmt * 100) / pct)));
-    } else {
-      setMaxLossPct("");
-      setRefInvestment("");
-    }
+    const hydrated = hydrateRiskForm(data);
+    setMaxLoss(hydrated.maxLoss);
+    setHorizon(hydrated.horizon);
+    setMaxLossPct(hydrated.maxLossPct);
+    setRefInvestment(hydrated.refInvestment);
   }
 
   useEffect(() => {
@@ -131,32 +132,30 @@ export default function RiskProfile() {
   }, [token]);
 
   function handleRefInvestmentChange(val) {
-    setRefInvestment(val);
-    const inv = Number(val);
-    const pct = Number(maxLossPct);
-    const amt = Number(maxLoss);
-    if (inv > 0 && pct > 0 && pct <= 100) {
-      setMaxLoss(((inv * pct) / 100).toFixed(2));
-    } else if (inv > 0 && amt > 0 && amt <= inv) {
-      setMaxLossPct(((amt / inv) * 100).toFixed(2));
-    }
+    const next = applyRefInvestmentChange(val, maxLoss, maxLossPct);
+    setRefInvestment(next.refInvestment);
+    setMaxLoss(next.maxLoss);
+    setMaxLossPct(next.maxLossPct);
+    setError("");
   }
 
   function handleMaxLossAmountChange(val) {
-    setMaxLoss(val);
-    const amt = Number(val);
-    const inv = Number(refInvestment);
-    if (inv > 0 && amt > 0) {
-      setMaxLossPct(((amt / inv) * 100).toFixed(2));
-    }
+    const next = applyMaxLossAmountChange(val, refInvestment, maxLossPct);
+    setMaxLoss(next.maxLoss);
+    setMaxLossPct(next.maxLossPct);
+    setRefInvestment(next.refInvestment);
+    setError("");
   }
 
   function handleMaxLossPctChange(val) {
-    setMaxLossPct(val);
-    const pct = Number(val);
-    const inv = Number(refInvestment);
-    if (inv > 0 && pct > 0 && pct <= 100) {
-      setMaxLoss(((inv * pct) / 100).toFixed(2));
+    const next = applyMaxLossPctChange(val, refInvestment, maxLoss);
+    setMaxLossPct(next.maxLossPct);
+    setMaxLoss(next.maxLoss);
+    setRefInvestment(next.refInvestment);
+    if (next.warning) {
+      setError(next.warning);
+    } else {
+      setError("");
     }
   }
 
@@ -165,41 +164,15 @@ export default function RiskProfile() {
     setError("");
     setSuccess("");
 
-    const lossAmountNum = Number(maxLoss);
-    const horizonNum = Number(horizon);
-    const refInvNum = Number(refInvestment);
-    const pctNum = Number(maxLossPct);
-
-    if (!lossAmountNum || lossAmountNum <= 0) {
-      setError("Please enter a valid maximum loss amount greater than zero.");
+    const { payload, error: validationError } = buildAndValidateRiskPayload({
+      maxLoss,
+      maxLossPct,
+      refInvestment,
+      horizon,
+    });
+    if (validationError) {
+      setError(validationError);
       return;
-    }
-    if (!horizonNum || horizonNum < 1 || !Number.isInteger(horizonNum)) {
-      setError("Investment horizon must be a whole number of at least 1 year.");
-      return;
-    }
-    if (refInvestment && (!refInvNum || refInvNum <= 0)) {
-      setError("Reference investment amount must be greater than zero.");
-      return;
-    }
-    if (refInvNum > 0 && lossAmountNum > refInvNum) {
-      setError("Maximum loss amount cannot exceed the reference investment amount.");
-      return;
-    }
-    if (maxLossPct && (pctNum <= 0 || pctNum > 100)) {
-      setError("Maximum loss percentage must be between 0.01% and 100%.");
-      return;
-    }
-
-    const payload = {
-      max_loss_amount: lossAmountNum,
-      investment_horizon_years: horizonNum,
-    };
-    if (refInvNum > 0) {
-      payload.reference_investment_amount = refInvNum;
-    }
-    if (pctNum > 0) {
-      payload.max_loss_percentage = Number(pctNum.toFixed(2));
     }
 
     setBusy(true);

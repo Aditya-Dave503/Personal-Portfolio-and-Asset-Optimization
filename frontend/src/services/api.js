@@ -1,4 +1,7 @@
-const API_BASE = (import.meta.env.VITE_API_URL || "http://localhost:8000").replace(/\/$/, "");
+const API_BASE = (import.meta.env?.VITE_API_URL || "http://localhost:8000").replace(/\/$/, "");
+
+export const DEFAULT_TIMEOUT_MS = 30000;
+export const OPTIMIZATION_TIMEOUT_MS = 60000;
 
 export class ApiError extends Error {
   constructor(message, status, data) {
@@ -9,10 +12,16 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiRequest(path, { method = "GET", body, token, headers = {} } = {}) {
+export async function apiRequest(
+  path,
+  { method = "GET", body, token, headers = {}, timeoutMs = DEFAULT_TIMEOUT_MS } = {}
+) {
   const requestHeaders = { Accept: "application/json", ...headers };
   if (body !== undefined) requestHeaders["Content-Type"] = "application/json";
   if (token) requestHeaders.Authorization = `Bearer ${token}`;
+
+  const controller = new AbortController();
+  const timerId = setTimeout(() => controller.abort(), timeoutMs);
 
   let response;
   try {
@@ -20,13 +29,24 @@ export async function apiRequest(path, { method = "GET", body, token, headers = 
       method,
       headers: requestHeaders,
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal: controller.signal,
     });
   } catch (err) {
+    if (err && err.name === "AbortError") {
+      const seconds = Math.round(timeoutMs / 1000);
+      throw new ApiError(
+        `Request timed out after ${seconds} seconds. The server may still be waking up—please try again.`,
+        408,
+        null
+      );
+    }
     throw new ApiError(
       "Unable to connect to the service. Please check your internet connection or try again in a moment.",
       0,
       null
     );
+  } finally {
+    clearTimeout(timerId);
   }
 
   if (response.status === 204) return null;
@@ -93,6 +113,7 @@ export const portfoliosApi = {
     apiRequest("/api/v1/portfolios/optimize", {
       method: "POST",
       token,
+      timeoutMs: OPTIMIZATION_TIMEOUT_MS,
       body: {
         investment_amount: String(investment_amount),
         optimization_mode,
