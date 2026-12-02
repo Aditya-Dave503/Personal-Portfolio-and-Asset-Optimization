@@ -80,6 +80,16 @@ def extract_asset_features(
     return df
 
 
+def calculate_spearman_ic(actual, predicted) -> float:
+    """Compute Spearman rank correlation (Information Coefficient) safely."""
+    actual_rank = pd.Series(actual).rank()
+    pred_rank = pd.Series(predicted).rank()
+    if actual_rank.nunique() <= 1 or pred_rank.nunique() <= 1:
+        return 0.0
+    ic = float(np.corrcoef(pred_rank, actual_rank)[0, 1])
+    return 0.0 if np.isnan(ic) else ic
+
+
 def extract_forward_targets(
     daily_returns: pd.Series,
     horizon_days: int = 21
@@ -148,10 +158,8 @@ def train_asset_model(
         hit_rates.append(np.mean(np.sign(preds) == np.sign(y_val)))
 
         # Spearman Information Coefficient (Rank Correlation)
-        val_rank = pd.Series(y_val).rank()
-        pred_rank = pd.Series(preds).rank()
-        ic = float(np.corrcoef(pred_rank, val_rank)[0, 1])
-        if not np.isnan(ic):
+        ic = calculate_spearman_ic(y_val, preds)
+        if ic != 0.0:
             ic_scores.append(ic)
 
     mean_ic = float(np.mean(ic_scores)) if ic_scores else 0.0

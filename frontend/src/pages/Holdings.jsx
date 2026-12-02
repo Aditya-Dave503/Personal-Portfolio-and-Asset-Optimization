@@ -4,25 +4,51 @@ import Notice from "../components/Notice.jsx";
 import { holdingsApi } from "../services/api.js";
 import { useAuth } from "../context/AuthContext.jsx";
 
-const ASSET_TYPES = [
-  { value: "STOCK", label: "Equities / Stocks", icon: "📈", badgeClass: "badge-stock" },
-  { value: "MF", label: "Mutual Funds", icon: "💼", badgeClass: "badge-mf" },
-  { value: "GOLD", label: "Sovereign Gold", icon: "🪙", badgeClass: "badge-gold" },
-  { value: "BOND", label: "Government Bonds", icon: "🏛️", badgeClass: "badge-bond" },
+const ASSET_PRESETS = [
+  {
+    code: "NIFTY_EQUITIES",
+    assetClass: "Equities",
+    label: "Nifty 50 Equities",
+    icon: "📈",
+    badgeClass: "badge-stock",
+  },
+  {
+    code: "MUTUAL_FUNDS",
+    assetClass: "Mutual Funds",
+    label: "Mutual Funds",
+    icon: "💼",
+    badgeClass: "badge-mf",
+  },
+  {
+    code: "MCX_GOLD",
+    assetClass: "Precious Metals",
+    label: "Sovereign / MCX Gold",
+    icon: "🪙",
+    badgeClass: "badge-gold",
+  },
+  {
+    code: "GOVT_10Y_GSEC",
+    assetClass: "Sovereign Debt",
+    label: "10Y Government Bonds",
+    icon: "🏛️",
+    badgeClass: "badge-bond",
+  },
 ];
 
 const blankHolding = {
-  asset_type: "STOCK",
-  name: "",
-  units: "",
-  invested_value: "",
+  asset_code: "NIFTY_EQUITIES",
+  asset_class: "Equities",
+  instrument_name: "",
+  quantity: "",
+  purchase_value: "",
+  current_value: "",
 };
 
 function formatMoney(amount) {
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: "INR",
-    maximumFractionDigits: 0,
+    maximumFractionDigits: 2,
   }).format(Number(amount || 0));
 }
 
@@ -35,25 +61,19 @@ export default function Holdings() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-  const [serviceUnavailable, setServiceUnavailable] = useState(false);
 
   // Filters
-  const [filterType, setFilterType] = useState("all");
+  const [filterCode, setFilterCode] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
 
   async function loadHoldings() {
     setLoading(true);
     setError("");
-    setServiceUnavailable(false);
     try {
       const data = await holdingsApi.list(token);
       setHoldings(Array.isArray(data) ? data : []);
     } catch (err) {
-      if (err.status === 503) {
-        setServiceUnavailable(true);
-      } else {
-        setError(err.message);
-      }
+      setError(err.message);
     } finally {
       setLoading(false);
     }
@@ -63,20 +83,34 @@ export default function Holdings() {
     loadHoldings();
   }, [token]);
 
+  function handlePresetSelect(code) {
+    const preset = ASSET_PRESETS.find((p) => p.code === code);
+    setForm((prev) => ({
+      ...prev,
+      asset_code: code,
+      asset_class: preset ? preset.assetClass : prev.asset_class,
+    }));
+  }
+
   function startEdit(holding) {
     setEditingId(holding.id);
     setForm({
-      asset_type: holding.asset_type || "STOCK",
-      name: holding.name || "",
-      units: holding.units ? String(holding.units) : "",
-      invested_value: holding.invested_value ? String(holding.invested_value) : "",
+      asset_code: holding.asset_code || "NIFTY_EQUITIES",
+      asset_class: holding.asset_class || "Equities",
+      instrument_name: holding.instrument_name || "",
+      quantity: holding.quantity ? String(holding.quantity) : "",
+      purchase_value: holding.purchase_value !== undefined ? String(holding.purchase_value) : "",
+      current_value: holding.current_value !== undefined ? String(holding.current_value) : "",
     });
+    setError("");
+    setSuccess("");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   function cancelEdit() {
     setEditingId(null);
     setForm(blankHolding);
+    setError("");
   }
 
   async function handleSubmit(e) {
@@ -84,37 +118,55 @@ export default function Holdings() {
     setError("");
     setSuccess("");
 
-    const unitsNum = Number(form.units);
-    const valueNum = Number(form.invested_value);
+    const assetCodeClean = form.asset_code.trim().toUpperCase();
+    const assetClassClean = form.asset_class.trim();
+    const nameClean = form.instrument_name.trim();
+    const qtyNum = Number(form.quantity);
+    const purchaseNum = Number(form.purchase_value);
+    const currentNum = Number(form.current_value);
 
-    if (!form.name.trim()) {
+    if (!/^[A-Z0-9_]{1,50}$/.test(assetCodeClean)) {
+      setError("Asset code must contain only letters, numbers, and underscores.");
+      return;
+    }
+    if (!assetClassClean) {
+      setError("Please specify the asset class.");
+      return;
+    }
+    if (!nameClean) {
       setError("Please specify the instrument or asset name.");
       return;
     }
-    if (isNaN(unitsNum) || unitsNum <= 0) {
-      setError("Units must be a positive number greater than 0.");
+    if (isNaN(qtyNum) || qtyNum <= 0) {
+      setError("Quantity must be greater than 0.");
       return;
     }
-    if (isNaN(valueNum) || valueNum <= 0) {
-      setError("Invested value must be a positive amount greater than 0.");
+    if (isNaN(purchaseNum) || purchaseNum < 0) {
+      setError("Purchase value cannot be negative.");
+      return;
+    }
+    if (isNaN(currentNum) || currentNum < 0) {
+      setError("Current value cannot be negative.");
       return;
     }
 
     setBusy(true);
     try {
       const payload = {
-        asset_type: form.asset_type,
-        name: form.name.trim(),
-        units: unitsNum.toString(),
-        invested_value: valueNum.toFixed(2),
+        asset_code: assetCodeClean,
+        asset_class: assetClassClean,
+        instrument_name: nameClean,
+        quantity: qtyNum.toFixed(6),
+        purchase_value: purchaseNum.toFixed(2),
+        current_value: currentNum.toFixed(2),
       };
 
       if (editingId) {
         await holdingsApi.update(token, editingId, payload);
-        setSuccess(`Holding "${form.name}" was successfully updated.`);
+        setSuccess(`Holding "${nameClean}" was successfully updated.`);
       } else {
         await holdingsApi.create(token, payload);
-        setSuccess(`Holding "${form.name}" has been recorded.`);
+        setSuccess(`Holding "${nameClean}" has been saved.`);
       }
       setForm(blankHolding);
       setEditingId(null);
@@ -134,6 +186,9 @@ export default function Holdings() {
     setSuccess("");
     try {
       await holdingsApi.remove(token, id);
+      if (editingId === id) {
+        cancelEdit();
+      }
       setSuccess(`Holding "${name}" was removed.`);
       await loadHoldings();
     } catch (err) {
@@ -141,27 +196,35 @@ export default function Holdings() {
     }
   }
 
-  // Derived calculations
-  const totalInvested = useMemo(
-    () => holdings.reduce((sum, h) => sum + Number(h.invested_value || 0), 0),
+  const totalPurchaseValue = useMemo(
+    () => holdings.reduce((sum, h) => sum + Number(h.purchase_value || 0), 0),
     [holdings]
   );
 
-  const assetTypesPresent = useMemo(
-    () => new Set(holdings.map((h) => h.asset_type)).size,
+  const totalCurrentValue = useMemo(
+    () => holdings.reduce((sum, h) => sum + Number(h.current_value || 0), 0),
+    [holdings]
+  );
+
+  const assetCodesPresent = useMemo(
+    () => new Set(holdings.map((h) => h.asset_code)).size,
     [holdings]
   );
 
   const filteredHoldings = useMemo(() => {
     return holdings.filter((item) => {
-      const matchesType = filterType === "all" || item.asset_type === filterType;
+      const matchesCode = filterCode === "all" || item.asset_code === filterCode;
+      const q = searchQuery.toLowerCase().trim();
       const matchesSearch =
-        !searchQuery.trim() ||
-        (item.name && item.name.toLowerCase().includes(searchQuery.toLowerCase())) ||
-        (item.asset_type && item.asset_type.toLowerCase().includes(searchQuery.toLowerCase()));
-      return matchesType && matchesSearch;
+        !q ||
+        (item.instrument_name && item.instrument_name.toLowerCase().includes(q)) ||
+        (item.asset_code && item.asset_code.toLowerCase().includes(q)) ||
+        (item.asset_class && item.asset_class.toLowerCase().includes(q));
+      return matchesCode && matchesSearch;
     });
-  }, [holdings, filterType, searchQuery]);
+  }, [holdings, filterCode, searchQuery]);
+
+  const gainLoss = totalCurrentValue - totalPurchaseValue;
 
   return (
     <div className="section-wrap inner-page holdings-page">
@@ -171,7 +234,7 @@ export default function Holdings() {
           Your recorded <em>holdings.</em>
         </h1>
         <p>
-          Track your active investments across equities, mutual funds, gold, bonds, and commodities.
+          Track your active investments across Nifty 50 equities, mutual funds, gold, and government bonds.
           Your holdings form the real-world baseline compared against ML-optimized allocations.
         </p>
       </div>
@@ -183,23 +246,15 @@ export default function Holdings() {
         {success}
       </Notice>
 
-      {serviceUnavailable && (
-        <div className="warning-banner-card">
-          <span className="warning-icon">ℹ</span>
-          <div>
-            <strong>Holdings Service Integration in Progress:</strong> The backend holdings service
-            is currently responding with HTTP 503 as service endpoints are being connected with the database.
-            You can view the interface and forms below.
-          </div>
-        </div>
-      )}
-
       {/* Summary KPI Cards */}
       <div className="stats-grid holdings-stats-grid">
         <article className="stat-card stat-primary">
-          <span className="stat-label">TOTAL INVESTED</span>
-          <strong>{formatMoney(totalInvested)}</strong>
-          <span className="stat-caption">Sum across all recorded holdings</span>
+          <span className="stat-label">CURRENT VALUE</span>
+          <strong>{formatMoney(totalCurrentValue)}</strong>
+          <span className="stat-caption">
+            Invested: {formatMoney(totalPurchaseValue)} ({gainLoss >= 0 ? "+" : ""}
+            {formatMoney(gainLoss)})
+          </span>
           <span className="stat-watermark">₹</span>
         </article>
 
@@ -211,14 +266,14 @@ export default function Holdings() {
         </article>
 
         <article className="stat-card">
-          <span className="stat-label">ASSET CLASSES</span>
-          <strong>{assetTypesPresent.toString().padStart(2, "0")}</strong>
-          <span className="stat-caption">Active asset categories</span>
+          <span className="stat-label">ASSET CATEGORIES</span>
+          <strong>{assetCodesPresent.toString().padStart(2, "0")}</strong>
+          <span className="stat-caption">Distinct asset codes held</span>
           <span className="stat-watermark">⌁</span>
         </article>
 
         <article className="stat-card">
-          <span className="stat-label">OPTIMIZE PORTFOLIO</span>
+          <span className="stat-label">COMPARE &amp; OPTIMIZE</span>
           <strong className="stat-word">Ready</strong>
           <span className="stat-caption">
             <Link to="/portfolio" className="small-text-link">
@@ -236,37 +291,65 @@ export default function Holdings() {
           <h2>{editingId ? "Edit Holding" : "Add New Holding"}</h2>
           <p className="muted">
             {editingId
-              ? "Modify the quantity, asset type, or purchase value."
-              : "Enter details of any stock, fund, gold, bond, or asset you own."}
+              ? "Modify the asset code, quantity, purchase value, or current value."
+              : "Enter details of any stock, fund, gold, or bond holding you own."}
           </p>
 
           <form className="form-stack" onSubmit={handleSubmit}>
             <label>
-              Asset Category
+              Asset Category (Optimizer Bucket)
               <div className="select-wrap">
                 <select
-                  value={form.asset_type}
-                  onChange={(e) => setForm({ ...form, asset_type: e.target.value })}
-                  required
+                  value={ASSET_PRESETS.some((p) => p.code === form.asset_code) ? form.asset_code : "CUSTOM"}
+                  onChange={(e) => {
+                    if (e.target.value !== "CUSTOM") {
+                      handlePresetSelect(e.target.value);
+                    }
+                  }}
                 >
-                  {ASSET_TYPES.map((t) => (
-                    <option key={t.value} value={t.value}>
-                      {t.icon} {t.label} ({t.value})
+                  {ASSET_PRESETS.map((p) => (
+                    <option key={p.code} value={p.code}>
+                      {p.icon} {p.label} ({p.code})
                     </option>
                   ))}
+                  <option value="CUSTOM">Other / Custom Asset Code</option>
                 </select>
               </div>
+            </label>
+
+            <label>
+              Asset Code
+              <input
+                type="text"
+                placeholder="e.g. NIFTY_EQUITIES or RELIANCE"
+                value={form.asset_code}
+                onChange={(e) => setForm({ ...form, asset_code: e.target.value.toUpperCase() })}
+                required
+                maxLength={50}
+              />
+            </label>
+
+            <label>
+              Asset Class
+              <input
+                type="text"
+                placeholder="e.g. Equities, Mutual Funds, Precious Metals"
+                value={form.asset_class}
+                onChange={(e) => setForm({ ...form, asset_class: e.target.value })}
+                required
+                maxLength={100}
+              />
             </label>
 
             <label>
               Instrument / Asset Name
               <input
                 type="text"
-                placeholder="e.g. Nifty 50 ETF, HDFC Top 100, SGB 2028"
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                placeholder="e.g. Nifty 50 ETF, HDFC Flexi Cap, SGB 2028"
+                value={form.instrument_name}
+                onChange={(e) => setForm({ ...form, instrument_name: e.target.value })}
                 required
-                maxLength={120}
+                maxLength={150}
               />
             </label>
 
@@ -277,23 +360,39 @@ export default function Holdings() {
                 step="any"
                 min="0.000001"
                 placeholder="e.g. 10 or 4.5"
-                value={form.units}
-                onChange={(e) => setForm({ ...form, units: e.target.value })}
+                value={form.quantity}
+                onChange={(e) => setForm({ ...form, quantity: e.target.value })}
                 required
               />
             </label>
 
             <label>
-              Total Invested Value
+              Purchase Value (Total Cost)
               <div className="input-with-prefix">
                 <span>₹</span>
                 <input
                   type="number"
                   step="0.01"
-                  min="0.01"
+                  min="0"
                   placeholder="e.g. 50000"
-                  value={form.invested_value}
-                  onChange={(e) => setForm({ ...form, invested_value: e.target.value })}
+                  value={form.purchase_value}
+                  onChange={(e) => setForm({ ...form, purchase_value: e.target.value })}
+                  required
+                />
+              </div>
+            </label>
+
+            <label>
+              Current Market Value
+              <div className="input-with-prefix">
+                <span>₹</span>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="e.g. 54500"
+                  value={form.current_value}
+                  onChange={(e) => setForm({ ...form, current_value: e.target.value })}
                   required
                 />
               </div>
@@ -305,7 +404,8 @@ export default function Holdings() {
                   ? "Saving…"
                   : editingId
                   ? "Update Holding"
-                  : "+ Record Holding"} <span>↗</span>
+                  : "+ Record Holding"}{" "}
+                <span>↗</span>
               </button>
               {editingId && (
                 <button
@@ -328,7 +428,7 @@ export default function Holdings() {
                 <span className="search-icon">🔍</span>
                 <input
                   type="text"
-                  placeholder="Filter by asset name or ticker…"
+                  placeholder="Filter by instrument, code, or class…"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                 />
@@ -337,21 +437,21 @@ export default function Holdings() {
               <div className="category-filter-pills">
                 <button
                   type="button"
-                  className={`filter-pill ${filterType === "all" ? "filter-pill-active" : ""}`}
-                  onClick={() => setFilterType("all")}
+                  className={`filter-pill ${filterCode === "all" ? "filter-pill-active" : ""}`}
+                  onClick={() => setFilterCode("all")}
                 >
                   All ({holdings.length})
                 </button>
-                {ASSET_TYPES.map((t) => {
-                  const count = holdings.filter((h) => h.asset_type === t.value).length;
+                {ASSET_PRESETS.map((p) => {
+                  const count = holdings.filter((h) => h.asset_code === p.code).length;
                   return (
                     <button
                       type="button"
-                      key={t.value}
-                      className={`filter-pill ${filterType === t.value ? "filter-pill-active" : ""}`}
-                      onClick={() => setFilterType(t.value)}
+                      key={p.code}
+                      className={`filter-pill ${filterCode === p.code ? "filter-pill-active" : ""}`}
+                      onClick={() => setFilterCode(p.code)}
                     >
-                      {t.icon} {t.value} ({count})
+                      {p.icon} {p.label} ({count})
                     </button>
                   );
                 })}
@@ -368,49 +468,48 @@ export default function Holdings() {
               <table className="holdings-table">
                 <thead>
                   <tr>
-                    <th>Asset &amp; Instrument</th>
-                    <th>Category</th>
-                    <th>Units</th>
-                    <th>Total Invested</th>
-                    <th>Avg Price/Unit</th>
+                    <th>Instrument</th>
+                    <th>Asset Code</th>
+                    <th>Quantity</th>
+                    <th>Purchase Value</th>
+                    <th>Current Value</th>
                     <th style={{ textAlign: "right" }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {filteredHoldings.map((h) => {
-                    const typeMeta = ASSET_TYPES.find((t) => t.value === h.asset_type) || {
-                      label: h.asset_type,
+                    const preset = ASSET_PRESETS.find((p) => p.code === h.asset_code) || {
                       icon: "•",
                       badgeClass: "badge-default",
                     };
-                    const unitsVal = Number(h.units || 0);
-                    const investedVal = Number(h.invested_value || 0);
-                    const avgPrice = unitsVal > 0 ? investedVal / unitsVal : 0;
+                    const qtyVal = Number(h.quantity || 0);
+                    const purchaseVal = Number(h.purchase_value || 0);
+                    const currentVal = Number(h.current_value || 0);
 
                     return (
                       <tr key={h.id} className={editingId === h.id ? "row-highlight" : ""}>
                         <td>
                           <div className="holding-name-cell">
-                            <span className="holding-icon">{typeMeta.icon}</span>
+                            <span className="holding-icon">{preset.icon}</span>
                             <div>
-                              <strong>{h.name}</strong>
-                              <small className="tiny-muted">ID #{h.id}</small>
+                              <strong>{h.instrument_name}</strong>
+                              <small className="tiny-muted">{h.asset_class}</small>
                             </div>
                           </div>
                         </td>
                         <td>
-                          <span className={`asset-badge ${typeMeta.badgeClass}`}>
-                            {h.asset_type}
+                          <span className={`asset-badge ${preset.badgeClass}`}>
+                            {h.asset_code}
                           </span>
                         </td>
                         <td>
-                          <strong>{unitsVal.toLocaleString("en-IN", { maximumFractionDigits: 4 })}</strong>
+                          <strong>{qtyVal.toLocaleString("en-IN", { maximumFractionDigits: 4 })}</strong>
                         </td>
                         <td>
-                          <strong className="holding-val-text">{formatMoney(investedVal)}</strong>
+                          <span className="tiny-muted">{formatMoney(purchaseVal)}</span>
                         </td>
                         <td>
-                          <span className="tiny-muted">{formatMoney(avgPrice)}</span>
+                          <strong className="holding-val-text">{formatMoney(currentVal)}</strong>
                         </td>
                         <td style={{ textAlign: "right" }}>
                           <div className="action-btns-cell">
@@ -426,7 +525,7 @@ export default function Holdings() {
                               type="button"
                               className="delete-goal-btn"
                               title="Delete this holding"
-                              onClick={() => handleDelete(h.id, h.name)}
+                              onClick={() => handleDelete(h.id, h.instrument_name)}
                             >
                               ✕
                             </button>
@@ -443,7 +542,7 @@ export default function Holdings() {
               <span className="empty-icon">📊</span>
               <h3>No holdings found</h3>
               <p>
-                {searchQuery || filterType !== "all"
+                {searchQuery || filterCode !== "all"
                   ? "No holdings matched your filter criteria."
                   : "You haven't recorded any holdings yet. Add your current mutual funds, stocks, gold, or bonds using the form."}
               </p>

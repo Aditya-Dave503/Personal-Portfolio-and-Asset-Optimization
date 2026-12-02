@@ -132,6 +132,9 @@ def optimize_indian_portfolio(
     if not (1 <= risk_score <= 10):
         raise ValueError("Risk score must be an integer between 1 and 10.")
 
+    if max_loss_tolerance_pct is not None and not (0.0 < max_loss_tolerance_pct <= 1.0):
+        raise ValueError("max_loss_tolerance_pct must be a decimal fraction in (0, 1].")
+
     if data_dir is None:
         data_dir = resolve_data_directory()
 
@@ -235,16 +238,32 @@ def optimize_indian_portfolio(
     cvar_95_daily = historical_daily[historical_daily <= var_95_daily].mean()
     cvar_95_monthly_pct = float(abs(cvar_95_daily) * np.sqrt(21) * 100.0)
 
+    weight_percents = [round(float(w) * 100.0, 4) for w in weights]
+    if weight_percents:
+        largest_idx = int(np.argmax(weights))
+        weight_residual = round(100.0 - sum(weight_percents), 4)
+        weight_percents[largest_idx] = round(weight_percents[largest_idx] + weight_residual, 4)
+
+    rounded_total_investment = round(float(investment_amount), 2)
+    allocated_amounts = [
+        round(rounded_total_investment * (wp / 100.0), 2)
+        for wp in weight_percents
+    ]
+    if allocated_amounts:
+        largest_idx = int(np.argmax(weights))
+        amount_residual = round(rounded_total_investment - sum(allocated_amounts), 2)
+        allocated_amounts[largest_idx] = round(allocated_amounts[largest_idx] + amount_residual, 2)
+
     allocations = []
-    for asset, weight in zip(asset_names, weights):
+    for asset, wp, alloc_amt in zip(asset_names, weight_percents, allocated_amounts):
         meta = ASSET_METADATA.get(asset, {})
         allocations.append({
             "asset_code": asset,
             "asset_name": meta.get("name", asset),
             "category": meta.get("category", "General"),
             "risk_level": meta.get("risk_level", "Moderate"),
-            "weight_percent": round(float(weight) * 100.0, 2),
-            "allocated_amount": round(float(investment_amount * weight), 2),
+            "weight_percent": wp,
+            "allocated_amount": alloc_amt,
             "ml_expected_annual_return_pct": round(
                 float(ml_predictions[asset]["annualized_expected_return"] * 100.0), 2
             ),

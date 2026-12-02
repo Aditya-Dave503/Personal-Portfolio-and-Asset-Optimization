@@ -74,6 +74,8 @@ export const riskApi = {
   getMine: (token) => apiRequest("/api/v1/risk-profiles/me", { token }),
   create: (token, profile) =>
     apiRequest("/api/v1/risk-profiles/", { method: "POST", token, body: profile }),
+  updateMine: (token, profile) =>
+    apiRequest("/api/v1/risk-profiles/me", { method: "PATCH", token, body: profile }),
 };
 
 export const holdingsApi = {
@@ -100,4 +102,6 @@ export const portfoliosApi = {
   get: (token, id) => apiRequest(`/api/v1/portfolios/${id}`, { token }),
   getAllocations: (token, id) =>
     apiRequest(`/api/v1/portfolios/${id}/allocations`, { token }),
+  compare: (token, id) =>
+    apiRequest(`/api/v1/portfolios/${id}/comparison`, { token }),
 };
