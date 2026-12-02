@@ -8,7 +8,9 @@ import {
   apiRequest,
   analyticsApi,
   portfoliosApi,
+  mlopsApi,
 } from "../src/services/api.js";
+import cronHandler from "../api/cron-mlops.js";
 import {
   hydrateRiskForm,
   applyRefInvestmentChange,
@@ -220,5 +222,82 @@ test("analyticsApi sends expected endpoints, auth headers, and propagates ApiErr
     assert.match(calls[3].url, /\/api\/v1\/analytics\/portfolios\/42\/rebalance\?threshold_pct=5$/);
   } finally {
     globalThis.fetch = originalFetch;
+  }
+});
+
+test("mlopsApi calls settings and sync endpoints with auth token", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, options) => {
+    calls.push({ url, method: options.method, headers: options.headers, body: options.body });
+    return new Response(JSON.stringify({ auto_update_enabled: false, can_manage: true, last_status: "IDLE" }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+
+  try {
+    const s = await mlopsApi.getSettings("jwt-abc");
+    assert.equal(s.auto_update_enabled, false);
+    await mlopsApi.updateSettings("jwt-abc", { auto_update_enabled: true });
+    await mlopsApi.syncNow("jwt-abc", { run_sync: false });
+
+    assert.equal(calls[0].method, "GET");
+    assert.match(calls[0].url, /\/api\/v1\/mlops\/settings$/);
+    assert.equal(calls[1].method, "PATCH");
+    assert.equal(calls[2].method, "POST");
+    assert.match(calls[2].url, /\/api\/v1\/mlops\/sync-and-train$/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Vercel cron handler rejects unauthorized requests and relays valid cron trigger", async () => {
+  const originalFetch = globalThis.fetch;
+  const prevSecret = process.env.CRON_SECRET;
+  const prevUrl = process.env.BACKEND_API_URL;
+  process.env.CRON_SECRET = "test-cron-secret";
+  process.env.BACKEND_API_URL = "https://optiwealth-api.onrender.com";
+
+  function makeRes() {
+    const out = { statusCode: null, body: null };
+    return {
+      out,
+      status(code) {
+        out.statusCode = code;
+        return {
+          json(payload) {
+            out.body = payload;
+            return out;
+          },
+        };
+      },
+    };
+  }
+
+  try {
+    const rUnauth = makeRes();
+    await cronHandler({ headers: { authorization: "Bearer wrong" } }, rUnauth);
+    assert.equal(rUnauth.out.statusCode, 401);
+
+    let forwarded = null;
+    globalThis.fetch = async (url, options) => {
+      forwarded = { url, options };
+      return new Response(JSON.stringify({ status: "QUEUED" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    };
+
+    const rOk = makeRes();
+    await cronHandler({ headers: { authorization: "Bearer test-cron-secret" } }, rOk);
+    assert.equal(rOk.out.statusCode, 200);
+    assert.equal(rOk.out.body.status, "QUEUED");
+    assert.equal(forwarded.url, "https://optiwealth-api.onrender.com/api/v1/mlops/sync-and-train");
+    assert.equal(forwarded.options.headers["X-Cron-Secret"], "test-cron-secret");
+  } finally {
+    globalThis.fetch = originalFetch;
+    process.env.CRON_SECRET = prevSecret;
+    process.env.BACKEND_API_URL = prevUrl;
   }
 });

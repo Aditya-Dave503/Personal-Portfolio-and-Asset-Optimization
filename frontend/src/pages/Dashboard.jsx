@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
-import { analyticsApi, goalsApi, riskApi, holdingsApi, portfoliosApi } from "../services/api.js";
+import { analyticsApi, goalsApi, riskApi, holdingsApi, portfoliosApi, mlopsApi } from "../services/api.js";
 import Notice from "../components/Notice.jsx";
 
 const ASSET_LABELS = {
@@ -63,6 +63,9 @@ export default function Dashboard() {
   const [holdings, setHoldings] = useState([]);
   const [latestPortfolio, setLatestPortfolio] = useState(null);
   const [marketOutlook, setMarketOutlook] = useState(null);
+  const [mlopsSettings, setMlopsSettings] = useState(null);
+  const [mlopsBusy, setMlopsBusy] = useState(false);
+  const [mlopsNotice, setMlopsNotice] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
 
@@ -82,8 +85,9 @@ export default function Dashboard() {
       holdingsApi.list(token).catch(() => []),
       portfoliosApi.list(token).catch(() => []),
       analyticsApi.getMarketOutlook(token).catch(() => null),
+      mlopsApi.getSettings(token).catch(() => null),
     ])
-      .then(([g, r, h, p, outlook]) => {
+      .then(([g, r, h, p, outlook, m]) => {
         if (active) {
           setGoals(Array.isArray(g) ? g : []);
           setRisk(r);
@@ -92,6 +96,7 @@ export default function Dashboard() {
             setLatestPortfolio(p[0]);
           }
           setMarketOutlook(outlook);
+          setMlopsSettings(m);
         }
       })
       .catch((e) => {
@@ -145,6 +150,47 @@ export default function Dashboard() {
       else riskStyleName = "Aggressive (High Growth)";
     }
   }
+
+  const handleToggleAutoUpdate = async () => {
+    if (!mlopsSettings || mlopsBusy) return;
+    setMlopsBusy(true);
+    setMlopsNotice("");
+    try {
+      const updated = await mlopsApi.updateSettings(token, {
+        auto_update_enabled: !mlopsSettings.auto_update_enabled,
+      });
+      setMlopsSettings(updated);
+      setMlopsNotice(
+        updated.auto_update_enabled
+          ? "Automatic daily market sync & retraining enabled."
+          : "Automatic daily market sync paused."
+      );
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setMlopsBusy(false);
+    }
+  };
+
+  const handleManualSync = async () => {
+    if (mlopsBusy) return;
+    setMlopsBusy(true);
+    setMlopsNotice("");
+    try {
+      const res = await mlopsApi.syncNow(token, {
+        force_retrain: true,
+        fetch_live: true,
+        run_sync: false,
+      });
+      setMlopsNotice(res.message || "Market sync queued.");
+      const refreshed = await mlopsApi.getSettings(token).catch(() => null);
+      if (refreshed) setMlopsSettings(refreshed);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setMlopsBusy(false);
+    }
+  };
 
   return (
     <div className="dashboard-page section-wrap">
@@ -367,6 +413,58 @@ export default function Dashboard() {
                   </Link>
                 </div>
               </section>
+
+              {mlopsSettings && (
+                <section className="content-card info-subcard">
+                  <div className="mlops-toggle-row">
+                    <div>
+                      <span className="eyebrow">MARKET DATA &amp; MLOPS</span>
+                      <h3>Auto-Update Pipeline</h3>
+                    </div>
+                    <button
+                      type="button"
+                      className={`toggle-pill ${mlopsSettings.auto_update_enabled ? "toggle-pill-on" : ""}`}
+                      onClick={handleToggleAutoUpdate}
+                      disabled={mlopsBusy || !mlopsSettings.can_manage}
+                      aria-pressed={mlopsSettings.auto_update_enabled}
+                    >
+                      {mlopsSettings.auto_update_enabled ? "ON (Daily)" : "OFF (Paused)"}
+                    </button>
+                  </div>
+                  <p className="tiny-muted" style={{ marginTop: "8px" }}>
+                    Status: <strong>{mlopsSettings.last_status}</strong>
+                    {mlopsSettings.latest_market_date
+                      ? ` · Market Data: ${mlopsSettings.latest_market_date}`
+                      : ""}
+                  </p>
+                  {mlopsSettings.last_message && (
+                    <p className="tiny-muted" style={{ marginTop: "4px" }}>
+                      {mlopsSettings.last_message}
+                    </p>
+                  )}
+                  {mlopsNotice && (
+                    <p className="tiny-muted" style={{ marginTop: "6px", color: "var(--accent, #1b6f5b)" }}>
+                      {mlopsNotice}
+                    </p>
+                  )}
+                  {mlopsSettings.can_manage ? (
+                    <div style={{ marginTop: "12px" }}>
+                      <button
+                        type="button"
+                        className="button button-small button-quiet button-full"
+                        onClick={handleManualSync}
+                        disabled={mlopsBusy || mlopsSettings.is_running}
+                      >
+                        {mlopsBusy || mlopsSettings.is_running ? "Syncing..." : "Sync & Retrain Now ↻"}
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="tiny-muted" style={{ marginTop: "8px" }}>
+                      Schedule and retraining controls are restricted to administrators.
+                    </p>
+                  )}
+                </section>
+              )}
             </div>
           </div>
 
