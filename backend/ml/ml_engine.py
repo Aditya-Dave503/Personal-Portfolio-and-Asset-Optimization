@@ -13,7 +13,7 @@ import pandas as pd
 import joblib
 
 from sklearn.ensemble import HistGradientBoostingRegressor
-from sklearn.metrics import mean_absolute_error, root_mean_squared_error
+from sklearn.metrics import mean_absolute_error, r2_score, root_mean_squared_error
 from sklearn.model_selection import TimeSeriesSplit
 
 from .indian_market_data import (
@@ -138,7 +138,7 @@ def train_asset_model(
         effective_gap = 0
 
     tscv = TimeSeriesSplit(n_splits=effective_splits, gap=effective_gap)
-    maes, rmses, base_maes, hit_rates, ic_scores = [], [], [], [], []
+    maes, rmses, base_maes, hit_rates, ic_scores, r2_scores = [], [], [], [], [], []
 
     for fold, (tr_idx, val_idx) in enumerate(tscv.split(X), 1):
         X_tr, y_tr = X.iloc[tr_idx], y.iloc[tr_idx]
@@ -160,6 +160,8 @@ def train_asset_model(
         rmses.append(root_mean_squared_error(y_val, preds))
         base_maes.append(mean_absolute_error(y_val, np.zeros_like(y_val)))
         hit_rates.append(np.mean(np.sign(preds) == np.sign(y_val)))
+        if len(np.unique(y_val)) > 1:
+            r2_scores.append(float(r2_score(y_val, preds)))
 
         # Spearman Information Coefficient (Rank Correlation)
         ic = calculate_spearman_ic(y_val, preds)
@@ -167,6 +169,7 @@ def train_asset_model(
             ic_scores.append(ic)
 
     mean_ic = float(np.mean(ic_scores)) if ic_scores else 0.0
+    mean_r2 = float(np.clip(np.mean(r2_scores), -9.9999, 1.0)) if r2_scores else 0.0
     print(f"  Walk-Forward CV ({n_splits} folds, {horizon_days}d Purged Embargo Gap):")
     print(f"    Model MAE:            {np.mean(maes):.4f}")
     print(f"    Zero Baseline MAE:    {np.mean(base_maes):.4f}")
@@ -197,6 +200,7 @@ def train_asset_model(
         "horizon_days": horizon_days,
         "cv_mae": float(np.mean(maes)),
         "cv_rmse": float(np.mean(rmses)),
+        "cv_r2": mean_r2,
         "hit_rate": float(np.mean(hit_rates)),
         "information_coefficient_ic": mean_ic,
         "embargo_gap_days": horizon_days,
@@ -295,6 +299,37 @@ def train_var_forecaster(
     return var_predictions
 
 
+def train_and_forecast_from_dataframe(
+    market_df: pd.DataFrame,
+    macro_df: Optional[pd.DataFrame] = None,
+    retrain: bool = True,
+    use_var_model: bool = True,
+) -> Tuple[Dict[str, Any], pd.DataFrame]:
+    """Train models and generate forecasts from an in-memory synchronized return DataFrame."""
+    if use_var_model:
+        try:
+            var_preds = train_var_forecaster(market_df, horizon_days=21)
+            if var_preds and len(var_preds) == len(market_df.columns):
+                return var_preds, market_df
+        except Exception:
+            pass
+
+    predictions = {}
+    bundles = {}
+    for col in market_df.columns:
+        if retrain or not (MODEL_DIR / f"{col}_model.joblib").exists():
+            bundles[col] = train_asset_model(col, market_df[col], macro_df)
+        pred = predict_asset_return(col, market_df[col], macro_df)
+        if col in bundles:
+            pred["cv_mae"] = bundles[col]["cv_mae"]
+            pred["cv_rmse"] = bundles[col]["cv_rmse"]
+            pred["cv_r2"] = bundles[col]["cv_r2"]
+            pred["observations"] = bundles[col]["observations"]
+        predictions[col] = pred
+
+    return predictions, market_df
+
+
 def train_and_forecast_all(
     data_dir: Optional[Path] = None,
     retrain: bool = True,
@@ -310,24 +345,12 @@ def train_and_forecast_all(
 
     market_df = get_synchronized_market_data(data_dir)
     macro_df = load_macro_yield_features(data_dir)
-
-    # 1. Attempt validated VAR forecasting first (Issue #26)
-    if use_var_model:
-        try:
-            var_preds = train_var_forecaster(market_df, horizon_days=21)
-            if var_preds and len(var_preds) == len(market_df.columns):
-                return var_preds, market_df
-        except Exception as exc:
-            pass
-
-    # 2. Production HistGradientBoosting with purged embargo gap
-    predictions = {}
-    for col in market_df.columns:
-        if retrain or not (MODEL_DIR / f"{col}_model.joblib").exists():
-            train_asset_model(col, market_df[col], macro_df)
-        predictions[col] = predict_asset_return(col, market_df[col], macro_df)
-
-    return predictions, market_df
+    return train_and_forecast_from_dataframe(
+        market_df=market_df,
+        macro_df=macro_df,
+        retrain=retrain,
+        use_var_model=use_var_model,
+    )
 
 
 if __name__ == "__main__":

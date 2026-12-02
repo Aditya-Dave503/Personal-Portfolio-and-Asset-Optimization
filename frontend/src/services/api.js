@@ -162,3 +162,17 @@ export const analyticsApi = {
       { token }
     ),
 };
+
+export const mlopsApi = {
+  getSettings: (token) => apiRequest("/api/v1/mlops/settings", { token }),
+  updateSettings: (token, payload) =>
+    apiRequest("/api/v1/mlops/settings", { method: "PATCH", token, body: payload }),
+  syncNow: (token, { force_retrain = true, fetch_live = true, run_sync = false, update_holdings = false } = {}) =>
+    apiRequest("/api/v1/mlops/sync-and-train", {
+      method: "POST",
+      token,
+      timeoutMs: OPTIMIZATION_TIMEOUT_MS,
+      body: { force_retrain, fetch_live, run_sync, update_holdings },
+    }),
+  listRuns: (token, limit = 10) => apiRequest(`/api/v1/mlops/runs?limit=${limit}`, { token }),
+};

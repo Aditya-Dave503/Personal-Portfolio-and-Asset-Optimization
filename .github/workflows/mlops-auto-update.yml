@@ -1,0 +1,25 @@
+name: Scheduled Market Sync and ML Retraining
+
+on:
+  schedule:
+    # 18:30 IST (13:00 UTC), Monday to Friday after NSE/MCX close
+    - cron: "0 13 * * 1-5"
+  workflow_dispatch:
+
+jobs:
+  trigger-mlops-sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Backend MLOps Sync and Retrain
+        env:
+          BACKEND_API_URL: ${{ secrets.BACKEND_API_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$BACKEND_API_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "BACKEND_API_URL and CRON_SECRET secrets must be configured."
+            exit 1
+          fi
+          curl -fsSL -X POST "${BACKEND_API_URL%/}/api/v1/mlops/sync-and-train" \
+            -H "Content-Type: application/json" \
+            -H "X-Cron-Secret: ${CRON_SECRET}" \
+            -d '{"force_retrain": true, "fetch_live": true, "run_sync": false}'
