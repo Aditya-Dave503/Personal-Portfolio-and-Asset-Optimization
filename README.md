@@ -289,6 +289,7 @@ The codebase includes automated unit, white-box, black-box/acceptance, GUI, muta
 - [`docs/OptiWealth_Non_Functional_Testing.docx`](docs/OptiWealth_Non_Functional_Testing.docx)
 - [`presentation/OptiWealth_Final_Project_Presentation.pptx`](presentation/OptiWealth_Final_Project_Presentation.pptx) ([PDF](presentation/OptiWealth_Final_Project_Presentation.pdf))
 - [`contribution/Group_29_Contribution_Report.pdf`](contribution/Group_29_Contribution_Report.pdf) ([DOCX](contribution/Group_29_Contribution_Report.docx))
+- [`other_artifacts/slack/`](other_artifacts/slack/) — Team Slack collaboration screenshots (`21` screenshots)
 
 ### Running the Verification Suites
 ```bash
