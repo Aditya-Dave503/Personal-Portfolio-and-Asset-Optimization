@@ -1,270 +1,188 @@
-# ML-Driven Personal Portfolio & Asset Allocation Engine
+# OptiWealth — ML-Driven Personal Portfolio & Asset Allocation Engine
 
 ![Build Passing](https://img.shields.io/badge/build-passing-brightgreen.svg)
 ![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
-![Course](https://img.shields.io/badge/Course-Software_Engineering_Capstone-orange.svg)
+![Course](https://img.shields.io/badge/Course-IT314_Software_Engineering-orange.svg)
+[![Live Demo](https://img.shields.io/badge/Live_Website-Vercel-163A2F.svg)](https://personal-portfolio-and-asset-optimi.vercel.app/)
 
-An end-to-end automated personal portfolio management and multi-asset optimization platform. The system leverages machine learning and modern portfolio theory to evaluate an investor's comprehensive risk profile, investment horizon, and target goals—synthesizing personalized, risk-adjusted asset allocations across Indian Equities (Nifty 50), Mutual Funds, Sovereign Gold, Silver, and Government Treasury Bonds (G-Secs).
+**Live Application:** [https://personal-portfolio-and-asset-optimi.vercel.app/](https://personal-portfolio-and-asset-optimi.vercel.app/)  
+**Course:** IT314: Software Engineering (Autumn 2026–27) — **Group 29**  
+**Institution:** Dhirubhai Ambani University | **Faculty Guide:** Dr. Saurabh Tiwari
+
+OptiWealth is a full-stack personal portfolio management, goal simulation, and multi-asset optimization web application tailored for Indian retail investors. Using historical Indian market data, strictly causal machine learning return forecasts, and constrained quantitative optimization, the platform builds risk-calibrated portfolios across **four core Indian asset classes**: **Nifty 50 Equities (`NIFTY_EQUITIES`)**, **Mutual Funds (`MUTUAL_FUNDS`)**, **Gold (`MCX_GOLD`)**, and **10-Year Government Bonds (`GOVT_10Y_GSEC`)**.
 
 ---
 
 ## 📌 Table of Contents
-- [Project Overview](#-project-overview)
+- [Project Overview & Live Website Pages](#-project-overview--live-website-pages)
 - [System Architecture](#-system-architecture)
-- [Key Features & Modules](#-key-features--modules)
-- [Asset Universe](#-asset-universe)
-- [Machine Learning & Quantitative Optimization Pipeline](#-machine-learning--quantitative-optimization-pipeline)
-- [Software Engineering Specifications](#-software-engineering-specifications)
-  - [Functional Requirements (FRs)](#functional-requirements-frs)
-  - [Non-Functional Requirements (NFRs)](#non-functional-requirements-nfrs)
-  - [Database Schema (High-Level ERD)](#database-schema-high-level-erd)
+- [Asset Universe & Domain Rules](#-asset-universe--domain-rules)
+- [Machine Learning & Quantitative Pipeline](#-machine-learning--quantitative-pipeline)
+- [Database Schema](#-database-schema)
 - [Tech Stack](#-tech-stack)
 - [Directory Structure](#-directory-structure)
 - [Installation & Setup](#-installation--setup)
 - [API Documentation](#-api-documentation)
 - [Testing & Quality Assurance](#-testing--quality-assurance)
-- [Academic Evaluation Metrics](#-academic-evaluation-metrics)
-- [Future Roadmap](#-future-roadmap)
-- [Authors & Acknowledgments](#-authors--acknowledgments)
+- [Future Scope & Roadmap](#-future-scope--roadmap)
+- [Team Members (IT314 Software Engineering — Group 29)](#-team-members-it314-software-engineering--group-29)
+- [License](#-license)
 
 ---
 
-## 📖 Project Overview
+## 🌐 Project Overview & Live Website Pages
 
-Retail investors in emerging markets often struggle with multi-asset diversification, balancing risk-adjusted returns against specific drawdown tolerances, liquidity requirements, and milestone goals. 
+OptiWealth delivers an end-to-end guided financial planning workflow across the live web application:
 
-**OptiWealth** solves this through a guided, rule-and-ML-driven software lifecycle:
-1. **Subscription & Paywall Tier:** Secures premium services via recurring payment integration.
-2. **Dynamic Risk Profiling:** Quantifies loss aversion by evaluating maximum acceptable capital drawdown, investor age, existing net worth, liquid reserves, and specific temporal milestones.
-3. **Automated Asset Optimization:** Employs predictive modeling and algorithmic asset weighting to generate optimal allocations tailored to domestic macroeconomic cycles and individual risk budgets.
-4. **Tracking & Rebalancing Engine:** Continuously tracks existing assets and triggers alert-based portfolio rebalancing.
+1. **Landing & Authentication (`/`, `/register`, `/login`)**
+   - Public overview explaining methodology and platform benefits, live backend health pill (`API Live` / `API Offline`), Argon2 password hashing (`pwdlib`), and 30-minute HS256 JWT bearer sessions (`localStorage` key `optiwealth_access_token`).
+2. **Dashboard (`/dashboard`)**
+   - Executive summary displaying **Recorded Holdings & Net Worth**, **Financial Goals**, **Latest Optimized Portfolio**, and **Risk Profile Score**.
+   - Live **Market Outlook** card powered by a 2-state Gaussian Hidden Markov Model (`Low-Vol Bull` / `High-Vol Bear`) and ML asset return forecasts.
+   - Read-only **Auto-Update Pipeline** status card (kept `OFF` / admin-restricted by default).
+3. **Risk Profiling (`/risk-profile`)**
+   - Bi-directional, fixed-point INR and `%` loss tolerance synchronization (`core/risk_math.py` and `riskLossMath.js`) with preset chips and profile creation/updates (`POST /api/v1/risk-profiles/`, `PATCH /api/v1/risk-profiles/me`).
+   - ML risk scoring (`1`–`10` integer scale mapping to *Conservative*, *Moderate*, and *Aggressive* tiers) plus an interactive **Investor Style Explorer** preview.
+4. **Financial Goals & Monte Carlo Simulator (`/goals`)**
+   - Full CRUD management for dated milestones (`retirement`, `house_down_payment`, `higher_education`, `other`) with category filters, search, multi-criteria sorting, runway countdowns, and a one-click **Optimize for Goal** shortcut.
+   - Built-in **1,000-path GBM Monte Carlo Simulator** (`POST /api/v1/analytics/goals/simulate`) calculating attainment probability, P10/P50/P90 terminal wealth, Fisher inflation-adjusted purchasing power, and visual trajectory curves.
+5. **Holdings & Net Worth Tracking (`/holdings`)**
+   - Record, update, filter, search, and delete current holdings with quick asset presets, total invested vs. current net worth aggregation, and unrealized Profit/Loss tracking.
+6. **Portfolio Optimization & Quantitative Insights (`/portfolio`)**
+   - Generates optimal 4-asset weights using **Black-Litterman**, **Maximum Sharpe Ratio**, or **Minimum Variance** (`POST /api/v1/portfolios/optimize`), enforcing risk-tier bounds and 1-month `99%` Value-at-Risk (`VaR`) loss caps.
+   - Compares recommended weights against recorded holdings and exposes deep analytics tabs (`GET /api/v1/analytics/portfolios/{id}/insights` and `/rebalance`):
+     - **Downside Tail Risk & Inflation:** Cornish-Fisher modified VaR / CVaR and interactive CPI inflation-adjusted wealth projection.
+     - **Stress Testing & Benchmark:** `2020_COVID` historical crisis drawdown comparison and Hierarchical Risk Parity (HRP) benchmark.
+     - **Explainability (XAI):** Top-3 causal feature drivers behind asset return predictions.
+     - **Drift Rebalancing:** Self-financing `BUY` / `SELL` / `HOLD` INR trade instructions when drift exceeds threshold (default `5%`).
 
 ---
 
 ## 🏗 System Architecture
 
-The project follows a decoupled, modular service-oriented architecture (SOA):
+OptiWealth uses a decoupled, layered web and ML architecture:
 
 ```
-+-------------------------------------------------------------+
-|                      Client Layer                           |
-|       (React / Next.js / Flutter Interactive Dashboards)     |
-+------------------------------+------------------------------+
-                               | HTTPS / REST / WSS
-                               v
-+-------------------------------------------------------------+
-|                    API Gateway & Auth                       |
-|       (JWT Authentication, Rate Limiting, RBAC Middleware)  |
-+------------------------------+------------------------------+
-                               |
-       +-----------------------+-----------------------+
-       |                                               |
-       v                                               v
-+-------------------------------+       +-------------------------------+
-|     User & Billing Service    |       |   Risk Profiling & Goals      |
-|  - Payment Gateway Webhooks   |       |  - Onboarding Questionnaire   |
-|  - Subscription Tier Control  |       |  - Max Drawdown Quantification|
-|  - KYC / Account Lifecycle    |       |  - Horizon & Goal Mapping     |
-+---------------+---------------+       +---------------+---------------+
-                |                                       |
-                +-------------------+-------------------+
-                                    |
-                                    v
-+---------------------------------------------------------------+
-|            Optimization & Machine Learning Engine             |
-|  - Feature Extraction (Returns, Volatility, Covariance Matrix) |
-|  - Clustering & Risk Scoring Model                            |
-|  - Multi-Asset Allocation (Mean-Variance / Black-Litterman)   |
-|  - Indian Market Data Ingestion Pipeline (NSE, RBI G-Secs)    |
-+-------------------------------+-------------------------------+
-                                |
-                                v
-+---------------------------------------------------------------+
-|                      Persistence Layer                        |
-|  - PostgreSQL: Relational user data, subscriptions, holdings  |
-|  - Redis: In-memory market price cache & session tokens       |
-|  - TimescaleDB / Time-series: Historical tick/daily returns   |
-+---------------------------------------------------------------+
++-------------------------------------------------------------------+
+|                     Frontend SPA (Vercel)                         |
+|   React + Vite + React Router (Landing, Auth, Dashboard,          |
+|   RiskProfile, Goals, Holdings, Portfolio, Insights, Rebalance)   |
++---------------------------------+---------------------------------+
+                                  | HTTPS REST + Bearer JWT
+                                  v
++-------------------------------------------------------------------+
+|                   FastAPI Backend (Render)                        |
+|  - CORS & Auth Middleware (Argon2 + HS256 JWT + Tenant Isolation) |
+|  - REST Routers (/auth, /users, /risk-profiles, /goals,           |
+|                  /holdings, /portfolios, /analytics, /mlops)      |
+|  - Service Layer & Fixed-Point Validation (_validate_ml_result)   |
++----------------+--------------------------------+-----------------+
+                 |                                |
+                 v                                v
++----------------------------------+   +----------------------------+
+|   PostgreSQL (Neon + Alembic)    |   |  Quantitative & ML Engine  |
+|  - users, risk_profiles, goals   |   |  - indian_market_data.py   |
+|  - holdings, portfolios          |   |  - ml_engine / predict     |
+|  - portfolio_allocations         |   |  - portfolio_optimizer     |
+|  - daily_asset_prices, mlops_*   |   |  - risk_profiler, hmm      |
++----------------------------------+   |  - tail_risk, xai, hrp     |
+                                       |  - goal_simulator, etc.    |
+                                       +----------------------------+
 ```
 
 ---
 
-## ✨ Key Features & Modules
+## 📊 Asset Universe & Domain Rules
 
-### 1. Subscription & Monetization Module
-- Tiered subscription model (Monthly / Annual / Institutional).
-- Integrated payment gateway (Razorpay / Stripe) with webhook handling, automated invoicing, and entitlement enforcement.
+All active portfolio optimizations allocate strictly across four verified Indian asset classes (**Silver / `SLV` is intentionally excluded** across data loaders, holdings presets, and optimizers):
 
-### 2. Intelligent Onboarding & Psychometric Risk Assessment
-- Multi-dimensional questionnaire capturing demographic profile (age, dependents, income bracket).
-- **Hard Drawdown Calibration:** Evaluates risk appetite in concrete monetary terms (maximum acceptable percentage and absolute loss tolerance $\Delta V_{\max}$).
-- Goal-based tagging (e.g., retirement, house down-payment, higher education) with target date and liquidity constraints.
-
-### 3. Current Portfolio & Savings Ingestion
-- Unified input mechanism for tracking existing cash savings, fixed deposits, gold holdings, equities, and active SIPs.
-- Net-worth aggregation and overlap detection across mutual fund holdings.
-
-### 4. Quantitative Multi-Asset Recommendation Engine
-- Generates optimal portfolio weights across uncorrelated asset classes.
-- Delivers granular breakdowns down to underlying indices, funds, and sovereign instruments.
-
-### 5. Portfolio Rebalancing & Simulation Dashboard
-- Real-time simulation of forward returns based on historical backtesting and Monte Carlo simulations.
-- Drift alerts when asset weights diverge from target boundaries beyond predefined thresholds.
-
----
-
-## 📊 Asset Universe
-
-The optimization pipeline encompasses core instruments traded in the Indian financial ecosystem:
-
-| Asset Class | Instrument / Underlying Proxy | Risk Category | Role in Portfolio |
+| Asset Code | Asset Class | Risk Tier | Role in Portfolio |
 | :--- | :--- | :--- | :--- |
-| **Large-Cap Equities** | Nifty 50 Index / Index ETFs / Blue-chip Equities | High Risk / High Growth | Long-term capital appreciation |
-| **Mutual Funds** | Diversified Flexi-cap, Mid-cap, & Hybrid Mutual Funds | Moderate to High Risk | Active alpha generation & systematic compounding |
-| **Precious Metals** | Digital Gold, Sovereign Gold Bonds (SGB), 24K Physical Gold | Moderate Risk | Inflation hedge & safe-haven liquidity |
-| **Precious Metals** | Silver ETFs / Silver Commodities | Moderate to High Risk | Industrial demand hedge & tactical growth |
-| **Sovereign Debt** | Indian Government Treasury Bills (91/182/364-day), 10-Year G-Secs | Low Risk / Risk-Free Benchmark | Capital preservation & steady sovereign-backed yields |
+| `NIFTY_EQUITIES` | Nifty 50 Equities / Index ETFs | High Risk / Growth | Long-term capital appreciation |
+| `MUTUAL_FUNDS` | Diversified Indian Mutual Funds | Moderate to High Risk | Active diversification & SIP compounding |
+| `MCX_GOLD` | Gold (MCX / Sovereign Gold) | Moderate Risk | Inflation hedge & equity-downturn buffer |
+| `GOVT_10Y_GSEC` | Indian 10-Year Government Bonds (G-Sec) | Low Risk | Capital preservation & fixed-income stability |
+
+**Core Financial & Mathematical Invariants:**
+- **Simplex & Long-Only Constraint:** $\sum_{i=1}^{4} w_i = 1.0$, with $w_i \ge 0$ (no short-selling or leverage).
+- **Risk-Tier Classification:** Integer risk scores `1–3` (*Conservative*), `4–7` (*Moderate*), and `8–10` (*Aggressive*).
+- **99% Monthly VaR Safety Gate:** Parametric 1-month `99%` VaR is verified against the investor's effective INR loss cap before saving any recommendation; unfeasible allocations return `HTTP 422`.
+- **Indian Benchmark Standards:** Currency formatted in INR (`en-IN`), `6.5%` annual risk-free rate for Sharpe ratio calculations, and bond yield changes converted via Modified Duration ($6.8\text{y}$) and Convexity ($55.0$).
 
 ---
 
-## 🧠 Machine Learning & Quantitative Optimization Pipeline
+## 🧠 Machine Learning & Quantitative Pipeline
 
-The core allocation engine blends statistical finance with machine learning:
-
-1. **Investor Risk Profiling (Supervised / Clustering):**
-   - User responses (age, investment runway, savings-to-income ratio, maximum loss tolerance) are mapped into an objective risk-budget score $R_u \in [0, 1]$ using a trained Gradient Boosting Classifier / Random Forest Regressor calibrated against historical investor behavior.
-2. **Covariance & Volatility Modeling:**
-   - Real-time fetching of historical daily price series ($P_{t}$) over a rolling 5-to-10 year window.
-   - Calculation of annualized expected returns $\mu$, standard deviation $\sigma$, and cross-asset covariance matrix $\Sigma$.
-3. **Constrained Portfolio Optimization:**
-   - Solves for asset weights $w = [w_{\text{stocks}}, w_{\text{MF}}, w_{\text{gold}}, w_{\text{silver}}, w_{\text{bonds}}]$ subject to:
-
-   $$\max_{w} \; \frac{w^T \mu - R_f}{\sqrt{w^T \Sigma w}} \quad \text{or} \quad \min_{w} \; w^T \Sigma w$$
-
-   Subject to:
-   
-   $$\sum_{i=1}^{n} w_i = 1, \quad w_i \ge 0 \quad (\text{No Short-Selling})$$
-
-   $$\text{Value at Risk (VaR)}_{99\%} \le \text{Investor's Max Loss Tolerance Threshold}$$
-4. **Regime-Aware Asset Tilting:**
-   - Adjusts macro weights dynamically depending on interest-rate cycles (RBI repo-rate trajectories) and equity market valuation percentiles.
+- **Causal Return Forecasting (`backend/ml/ml_engine.py`, `predict.py`):** Uses 14 strictly zero-lookahead technical/macro features with `HistGradientBoostingRegressor` models trained via walk-forward `TimeSeriesSplit` with a **21-day purged embargo gap** and Rank Information Coefficient (IC) evaluation.
+- **Psychometric Risk Profiler (`backend/ml/risk_profiler.py`):** Calibrates investment horizon and drawdown tolerance into an objective `1–10` risk budget score.
+- **Portfolio Optimization (`backend/ml/portfolio_optimizer.py`, `pipeline.py`):** Applies Ledoit-Wolf shrinkage covariance estimation and SLSQP constrained optimization across `black_litterman`, `max_sharpe`, and `min_variance` modes.
+- **Quantitative Analytics Suite:** 2-state Gaussian HMM regime model (`regime_model.py`), Cornish-Fisher modified VaR/CVaR (`tail_risk.py`), Fisher-equation inflation discounting (`inflation_calculator.py`), 2020 COVID crisis stress backtester (`crisis_simulator.py`), Hierarchical Risk Parity (`hrp_optimizer.py`), vectorized 1,000-path GBM goal simulator (`goal_simulator.py`), self-financing drift rebalancer (`rebalancer.py`), and top-3 feature XAI (`xai_explainer.py`).
 
 ---
 
-## ⚙️ Software Engineering Specifications
+## 🗄 Database Schema
 
-### Functional Requirements (FRs)
-- **FR-01 (Authentication):** Users must be able to register, log in via OAuth2/JWT, and undergo KYC verification.
-- **FR-02 (Paywall Gate):** Platform features remain locked until an active subscription status is validated via payment webhooks.
-- **FR-03 (Questionnaire Engine):** Multi-step dynamic form collecting financial horizon, liquidity needs, age, and loss tolerance.
-- **FR-04 (Asset Aggregation):** Users can add, update, and delete current holdings (stocks, savings, gold, fixed deposits).
-- **FR-05 (Prediction & Allocation):** The ML engine calculates and displays asset allocation with expected annual return, Sharpe ratio, and Value at Risk (VaR).
-- **FR-06 (Export & Reporting):** System generates downloadable PDF investment advisory reports summarizing the allocation rationale.
+Managed via SQLAlchemy 2.0 ORM and Alembic migrations (`7e5fd4be7be4` → `39b1c6c6896c` → `c6a2e8b4731f` → `a68422948337` → `d4b7c9e21f0a` → `e8f1a3b92c4d`):
 
-### Non-Functional Requirements (NFRs)
-- **NFR-01 (Latency):** Portfolio optimization queries must resolve within $< 1.8$ seconds for single-run estimations.
-- **NFR-02 (Security & Compliance):** All sensitive financial records encrypted at rest using AES-256; communication enforced via TLS 1.3.
-- **NFR-03 (Availability):** Core API target availability of 99.9%.
-- **NFR-04 (Maintainability):** Adherence to clean architecture principles, PEP 8 / Clean Code standards, and $> 80\%$ unit test coverage.
-
-### Database Schema (High-Level ERD)
-
-```
-[Users]
-  ├── id (UUID, PK)
-  ├── email (VARCHAR, Unique)
-  ├── password_hash (VARCHAR)
-  └── created_at (TIMESTAMP)
-        |
-        +-- 1:1 --> [Subscriptions]
-        |             ├── id (UUID, PK)
-        |             ├── plan_type (ENUM)
-        |             ├── status (ENUM: ACTIVE, EXPIRED)
-        |             └── valid_until (TIMESTAMP)
-        |
-        +-- 1:1 --> [RiskProfiles]
-        |             ├── id (UUID, PK)
-        |             ├── user_id (FK)
-        |             ├── calculated_risk_score (FLOAT)
-        |             ├── max_loss_amount (NUMERIC)
-        |             └── investment_horizon_years (INT)
-        |
-        +-- 1:N --> [Goals]
-        |             ├── id (INT, PK)
-        |             ├── user_id (FK)
-        |             ├── name (VARCHAR)
-        |             ├── category (VARCHAR)
-        |             ├── target_amount (NUMERIC)
-        |             └── target_date (DATE)
-        |
-        +-- 1:N --> [CurrentHoldings]
-        |             ├── id (UUID, PK)
-        |             ├── asset_type (ENUM: STOCK, MF, GOLD, SILVER, BOND)
-        |             ├── units (NUMERIC)
-        |             └── invested_value (NUMERIC)
-        |
-        +-- 1:N --> [Allocations]
-                      ├── id (UUID, PK)
-                      ├── allocation_matrix (JSONB)
-                      ├── expected_return (FLOAT)
-                      └── generated_at (TIMESTAMP)
-```
+- `users`: Authenticated user accounts (`id`, unique `email`, Argon2 `password_hash`, `created_at`).
+- `risk_profiles`: `1:1` per user (`calculated_risk_score`, `max_loss_amount`, `max_loss_percentage`, `investment_horizon_years`).
+- `goals`: `1:N` user milestones (`name`, `category`, `target_amount`, `target_date`).
+- `holdings`: `1:N` recorded positions (`asset_code`, `asset_class`, `instrument_name`, `quantity`, `purchase_value`, `current_value`).
+- `portfolios` & `portfolio_allocations`: Saved optimization snapshots and per-asset weight/rupee breakdowns.
+- `daily_asset_prices`, `model_training_runs`, `mlops_automation_settings`, `mlops_model_artifacts`: Market history, training audit logs, and DB-backed model artifact persistence (`OFF` by default).
 
 ---
 
 ## 🛠 Tech Stack
 
-| Layer | Technology | Justification |
-| :--- | :--- | :--- |
-| **Frontend** | React / Next.js, Tailwind CSS, Recharts | Interactive dynamic questionnaire, responsive charts, and component reusability. |
-| **Backend API** | FastAPI / Python | High asynchronous throughput, native Python ML framework compatibility, automatic Swagger docs. |
-| **Machine Learning & Stats** | Scikit-learn, NumPy, Pandas, SciPy Optimize, PyPortfolioOpt | Numerical modeling, constraint optimization, and statistical distribution scoring. |
-| **Market Data Ingestion** | `yfinance`, NSEpy, RBI Open Data | Ingestion of Nifty 50, Precious Metals spot prices, and Sovereign Yield Curves. |
-| **Database** | PostgreSQL + SQLAlchemy ORM | Relational consistency for payments, user profiles, and portfolio state storage. |
-| **Caching & Queue** | Redis + Celery | Fast retrieval of latest asset ticks and asynchronous background model recalculations. |
-| **Payments** | Razorpay / Stripe API | Secure recurring subscription billing and automated webhook verification. |
-| **Deployment / DevOps** | Docker, Docker Compose, GitHub Actions | Containerized micro-services and automated CI/CD pipeline. |
+| Layer | Technology |
+| :--- | :--- |
+| **Frontend SPA** | React, Vite, React Router DOM, Vanilla CSS3 (Vercel + SPA routing) |
+| **Backend API** | Python 3.10+, FastAPI (`0.141.1`), Uvicorn, Pydantic Settings (`2.15.0`) |
+| **Authentication** | Argon2 (`pwdlib`, `argon2-cffi`) + HS256 JWT (`PyJWT`) |
+| **Database & Migrations** | PostgreSQL (Neon in production, SQLite isolated in tests), SQLAlchemy (`2.0.54`), Alembic (`1.20.0`) |
+| **Machine Learning & Quant** | Scikit-learn (`1.9.1`), NumPy, Pandas, SciPy, Joblib, MLflow, `yfinance` |
+| **Testing** | PyTest (`pytest 9.1.1`, `pytest-cov`) + Node.js Built-in Test Runner (`node --test`) |
 
 ---
 
 ## 📂 Directory Structure
 
-```
-optiwealth-backend/
-├── api/
-│   ├── v1/
-│   │   ├── endpoints/
-│   │   │   ├── auth.py          # Authentication & user sessions
-│   │   │   ├── billing.py       # Payment webhooks & subscriptions
-│   │   │   ├── profile.py       # Risk questionnaire & goals
-│   │   │   └── portfolio.py     # Allocation & optimization trigger
-│   │   └── router.py
-├── core/
-│   ├── config.py                # Environment variables & constants
-│   ├── security.py              # Password hashing & JWT verification
-│   └── database.py              # PostgreSQL session connection
-├── models/                      # SQLAlchemy DB entities
-│   ├── user.py
-│   ├── subscription.py
-│   └── portfolio.py
-├── schemas/                     # Pydantic data validation schemas
-│   ├── profile_schema.py
-│   └── portfolio_schema.py
-├── ml_engine/                   # Quantitative & ML modules
-│   ├── data_fetcher.py          # Data ingestion from NSE / RBI sources
-│   ├── risk_scorer.py           # ML model predicting risk category
-│   ├── optimizer.py             # Mean-variance / Sharpe optimizer
-│   └── backtester.py            # Historical validation & VaR calculator
-├── tests/                       # Unit & integration test suites
-│   ├── test_optimizer.py
-│   ├── test_risk_scorer.py
-│   └── test_api.py
-├── Dockerfile
-├── docker-compose.yml
-├── requirements.txt
-└── README.md
+```text
+Personal-Portfolio-and-Asset-Optimization/
+├── backend/
+│   ├── alembic/                  # Alembic env & versioned migrations
+│   ├── api/v1/
+│   │   ├── router.py             # API v1 router registration
+│   │   └── endpoints/            # auth, users, risk_profiles, goals, holdings, portfolios, analytics, mlops
+│   ├── core/                     # config.py, database.py, security.py, risk_math.py
+│   ├── data/                     # Raw & processed 10-year Indian market datasets
+│   ├── ml/                       # ML forecasting, optimizers, risk profiler, analytics, saved_models & ml/tests/
+│   ├── models/                   # SQLAlchemy ORM models
+│   ├── questionnaire/            # Risk questionnaire definitions
+│   ├── schemas/                  # Pydantic v2 request/response schemas
+│   ├── scripts/                  # Isolated mutation audit script
+│   ├── services/                 # Business logic, validation gates & MLOps automation
+│   ├── tests/                    # Backend unit, integration, NFR & black-box acceptance suites
+│   ├── main.py                   # FastAPI entrypoint, lifespan & CORS configuration
+│   └── requirements.txt
+├── frontend/
+│   ├── api/                      # Vercel serverless cron relay (cron-mlops.js)
+│   ├── src/
+│   │   ├── components/           # Layout, Notice, ProtectedRoute
+│   │   ├── context/              # AuthContext.jsx
+│   │   ├── pages/                # Landing, Login, Register, Dashboard, RiskProfile, Goals, Holdings, Portfolio
+│   │   ├── services/             # api.js (centralized HTTP + AbortController timeouts)
+│   │   ├── utils/                # riskLossMath.js (fixed-point INR / % sync)
+│   │   ├── App.jsx
+│   │   └── styles.css
+│   ├── tests/                    # Node GUI & client utility tests
+│   ├── package.json
+│   └── vercel.json
+├── docs/                         # IT314 SRS, Sprint Details, Design Docs & Testing Reports
+├── README.md
+└── LICENSE
 ```
 
 ---
@@ -272,73 +190,86 @@ optiwealth-backend/
 ## 🚀 Installation & Setup
 
 ### Prerequisites
-- Python 3.10 or higher
-- PostgreSQL (v14+)
-- Redis (v6+)
-- Node.js (v18+) for client application
+- Python `3.10+`
+- PostgreSQL (or Neon DB URL)
+- Node.js `18+` and `npm`
 
-### Step-by-Step Backend Setup
+### 1. Backend Setup
+```bash
+git clone https://github.com/Aditya-Dave503/Personal-Portfolio-and-Asset-Optimization.git
+cd Personal-Portfolio-and-Asset-Optimization/backend
 
-1. **Clone the repository:**
-   ```bash
-   git clone https://github.com/your-username/optiwealth.git
-   cd optiwealth
-   ```
+python -m venv .venv
+# Windows: .venv\Scripts\activate
+source .venv/bin/activate
 
-2. **Set up virtual environment:**
-   ```bash
-   python3 -m venv venv
-   source venv/bin/activate  # On Windows: venv\Scripts\activate
-   ```
+pip install -r requirements.txt
+```
 
-3. **Install dependencies:**
-   ```bash
-   pip install -r requirements.txt
-   ```
+Create `backend/.env` (see `backend/.env.example`):
+```env
+DATABASE_URL=postgresql://username:password@localhost:5432/optiwealth
+JWT_SECRET_KEY=replace_with_a_secure_secret_key_at_least_32_bytes
+JWT_ALGORITHM=HS256
+JWT_ACCESS_TOKEN_EXPIRE_MINUTES=30
+CRON_SECRET=replace_with_a_random_cron_secret
+```
 
-4. **Configure environment variables:**
-   Create a `.env` file in the root directory:
-   ```ini
-   APP_ENV=development
-   SECRET_KEY=your_super_secret_jwt_key
-   DATABASE_URL=postgresql://user:password@localhost:5432/optiwealth_db
-   REDIS_URL=redis://localhost:6379/0
-   RAZORPAY_KEY_ID=rzp_test_xxxxxxx
-   RAZORPAY_KEY_SECRET=xxxxxxx
-   ```
+Apply migrations and start FastAPI:
+```bash
+python -m alembic upgrade head
+uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+```
+Interactive Swagger API docs are served at `http://localhost:8000/docs`.
 
-5. **Execute Database Migrations:**
-   ```bash
-   alembic upgrade head
-   ```
+### 2. Frontend Setup
+```bash
+cd ../frontend
+npm install
+```
 
-6. **Run the Development Server:**
-   ```bash
-   uvicorn api.main:app --host 0.0.0.0 --port 8000 --reload
-   ```
-   Access API documentation interactively at `http://localhost:8000/docs`.
+Create `frontend/.env`:
+```env
+VITE_API_URL=http://localhost:8000
+```
+
+Run the Vite development server (`http://localhost:5173`) or build for production:
+```bash
+npm run dev
+npm run build
+```
 
 ---
 
 ## 🔌 API Documentation
 
-| Method | Endpoint | Description | Auth Required |
-| :--- | :--- | :--- | :--- |
-| `POST` | `/api/v1/auth/register` | Register a new user account | No |
-| `POST` | `/api/v1/auth/login` | Authenticate and obtain JWT token | No |
-| `POST` | `/api/v1/goals/` | Create a financial goal | Yes |
-| `GET` | `/api/v1/goals/` | List the authenticated user's goals | Yes |
-| `GET` | `/api/v1/goals/{goal_id}` | Retrieve one of the authenticated user's goals | Yes |
-| `PATCH` | `/api/v1/goals/{goal_id}` | Update one of the authenticated user's goals | Yes |
-| `DELETE` | `/api/v1/goals/{goal_id}` | Delete one of the authenticated user's goals | Yes |
-| `POST` | `/api/v1/billing/create-checkout` | Initialize subscription checkout session | Yes |
-| `POST` | `/api/v1/billing/webhook` | Process payment confirmations from gateway | Signature |
-| `POST` | `/api/v1/profile/questionnaire` | Submit risk profile and drawdown answers | Yes (Paid) |
-| `POST` | `/api/v1/portfolio/holdings` | Ingest existing assets and liquid savings | Yes (Paid) |
-| `POST` | `/api/v1/portfolio/optimize` | Run ML engine and get asset allocation | Yes (Paid) |
-| `GET` | `/api/v1/portfolio/report` | Export detailed PDF allocation report | Yes (Paid) |
+All application routes are mounted under `/api/v1` (except root/health checks):
 
-Goal categories are `retirement`, `house_down_payment`, `higher_education`, and `other`. A goal requires a positive target amount and a target date that is today or later; goal records are scoped to their authenticated owner.
+| Group | Method | Endpoint | Description | Auth |
+| :--- | :--- | :--- | :--- | :--- |
+| **System** | `GET` | `/` & `/health` | Service banner & health status check | Public |
+| **Auth** | `POST` | `/api/v1/auth/register` | Register a new investor account | Public |
+| **Auth** | `POST` | `/api/v1/auth/login` | Authenticate and issue Bearer JWT | Public |
+| **Auth** | `GET` | `/api/v1/auth/me` | Retrieve active authenticated user | JWT |
+| **Users** | `GET` | `/api/v1/users/` & `/{user_id}` | Retrieve own authenticated user profile | JWT |
+| **Risk Profile** | `POST` | `/api/v1/risk-profiles/` | Create risk profile & compute ML score (`1–10`) | JWT |
+| **Risk Profile** | `GET` | `/api/v1/risk-profiles/me` | Get saved risk profile | JWT |
+| **Risk Profile** | `PATCH` | `/api/v1/risk-profiles/me` | Update risk profile & recalculate score | JWT |
+| **Goals** | `POST`, `GET` | `/api/v1/goals/` | Create or list user financial goals | JWT |
+| **Goals** | `GET`, `PATCH`, `DELETE` | `/api/v1/goals/{goal_id}` | Read, update, or delete a specific goal | JWT |
+| **Holdings** | `POST`, `GET` | `/api/v1/holdings/` | Record or list current asset holdings | JWT |
+| **Holdings** | `GET`, `PUT`, `DELETE` | `/api/v1/holdings/{holding_id}` | Read, update, or delete a specific holding | JWT |
+| **Portfolios** | `POST` | `/api/v1/portfolios/optimize` | Run 4-asset ML optimizer & enforce 99% VaR cap | JWT |
+| **Portfolios** | `GET` | `/api/v1/portfolios/` & `/{id}` | List or inspect saved portfolio snapshots | JWT |
+| **Portfolios** | `GET` | `/api/v1/portfolios/{id}/allocations` | Get asset weights & rupee breakdown | JWT |
+| **Portfolios** | `GET` | `/api/v1/portfolios/{id}/comparison` | Compare target allocation against current holdings | JWT |
+| **Analytics** | `GET` | `/api/v1/analytics/market-outlook` | HMM market regime & asset return forecasts | JWT |
+| **Analytics** | `POST` | `/api/v1/analytics/goals/simulate` | 1,000-path Monte Carlo & Fisher inflation sim | JWT |
+| **Analytics** | `GET` | `/api/v1/analytics/portfolios/{id}/insights` | Tail risk, real wealth, 2020 COVID test, XAI & HRP | JWT |
+| **Analytics** | `GET` | `/api/v1/analytics/portfolios/{id}/rebalance` | Drift check & self-financing BUY/SELL/HOLD plan | JWT |
+| **MLOps** | `GET`, `PATCH` | `/api/v1/mlops/settings` | View or admin-toggle auto-update settings (`OFF` default) | JWT / Admin |
+| **MLOps** | `GET` | `/api/v1/mlops/runs` | List recent model training audit records | JWT |
+| **MLOps** | `POST` | `/api/v1/mlops/sync-and-train` | Admin/cron-triggered ingestion & model retraining | Admin / Cron Secret |
 
 ---
 
@@ -384,22 +315,40 @@ node --test frontend/tests/guiPagesAndRoutes.test.mjs frontend/tests/guiFlowsAnd
 
 ---
 
-## 🎓 Academic Evaluation Metrics
+## 🗺 Future Scope & Roadmap
 
-For faculty and viva evaluation panels, this project demonstrates competencies across several core Software Engineering areas:
-- **Requirements Engineering:** Clear mapping from problem statement to formal FR/NFR matrices and IEEE 830 SRS guidelines.
-- **Object-Oriented & Modular Design:** Separation of concerns between the transaction tier, domain logic, and ML pipeline.
-- **Data Engineering:** Automated time-series ETL pipelines fetching volatility and yield curves for domestic Indian benchmarks.
-- **Mathematical Modeling:** Application of Modern Portfolio Theory (MPT) constrained by real-world risk metrics.
-- **DevOps & Verification:** Containerized execution with Docker and reproducible test suites.
+Aligned with Section 7 (*Requirements Not Completed / Partially Built / Future Scope*) of our Requirements Specification:
+
+### Partially Built / Guarded MLOps Enhancements (Kept Disabled in Production Pending Hardening)
+- [ ] **Genuine Multi-Asset Live Data Feeds (`FR-FUT-01`):** Replace incremental `MUTUAL_FUNDS` (`0.85x` Nifty benchmark proxy) and `GOVT_10Y_GSEC` (`0.068/252` carry proxy) approximations with real AMFI NAV and RBI sovereign yield feeds.
+- [ ] **Macro-Aware Retraining & Model Validation Gating (`FR-FUT-02`):** Pass macroeconomic yield features (`macro_df`) into `mlops_automation.py` retraining and compare validation accuracy against active models before promoting `.joblib` artifacts.
+- [ ] **Crash-Safe Out-of-Process Workers (`FR-FUT-03`, `NFR-FUT-01`):** Move model retraining off the live web server into an isolated background worker with timeout/stuck-lock recovery (`is_running`).
+
+### Planned Product & Engineering Roadmap
+- [ ] **Subscription Tiers & Payment Integration (`FR-FUT-04`):** Add Free, Monthly, Annual, and Institutional plans with Razorpay/Stripe webhook entitlement enforcement.
+- [ ] **5-Question Behavioral Risk Questionnaire UI/API Integration (`FR-FUT-05`):** Wire `backend/questionnaire/risk_questionnaire.py` directly into the live `/risk-profile` workflow.
+- [ ] **Multi-Stock & Fund Goal Optimizer Web UI (`FR-FUT-06`, `FR-FUT-09`):** Expose `backend/ml/goal_optimizer.py` (currently CLI) via web UI with accept/reject stock suggestion tracking.
+- [ ] **Mandatory Investment Disclaimers & Downloadable PDF Advisory Reports (`FR-FUT-07`, `FR-FUT-08`):** Add compliance banners across recommendation views and formatted PDF allocation/analytics export.
+- [ ] **Expanded Asset Universe, Broker Sync & Drift Alerts (`FR-FUT-10`, `FR-FUT-11`):** Direct broker integration (Zerodha Kite / Groww API), AAA/AA+ corporate bonds, multi-crisis scenario library, and email drift alerts.
+- [ ] **Deep Reinforcement Learning & Multi-Lingual Accessibility (`FR-FUT-12`, `NFR-FUT-02`..`05`):** DRL-based continuous tactical reallocation, Redis caching/rate limiting, enhanced field encryption, and automated accessibility/browser regression gates.
 
 ---
 
-## 🗺 Future Roadmap
-- [ ] Direct broker integration (Zerodha Kite, Groww API) for 1-click execution.
-- [ ] Integration of corporate bonds (AAA / AA+ rated debt) into the fixed-income basket.
-- [ ] Deep Reinforcement Learning (DRL) agent for continuous tactical asset reallocation.
-- [ ] Multi-lingual onboarding questionnaire for regional accessibility.
+## 👥 Team Members (IT314 Software Engineering — Group 29)
+
+| Sr. | Student Name | Student ID | Primary Role & Focus Area |
+| :-: | :--- | :--- | :--- |
+| 1 | **Aditya Dave** *(Team Lead)* | `202401413` | Team Lead, ML Architecture, Optimizers, PR Integration & Deployment |
+| 2 | **Tirth Ditani** | `202401417` | Backend Architecture, Database Models, Security & ML Service Wiring |
+| 3 | **Tirth Gajera** | `202401420` | User Management API, Routing, Integration Tests & Production CORS |
+| 4 | **Vanshi Parikh** | `202401443` | ML Data Engineering, Market Dataset Curation & Dataset Audit |
+| 5 | **Marm Bhatt** | `202401408` | Frontend UI/UX (React + Vite) & Analytics API Integration |
+| 6 | **Khush Vaghela** | `202401496` | ML Testing Suite, MLOps Automation & Project Documentation |
+| 7 | **Kush Gandhi** | `202401421` | Feature Engineering Support & ML Test Synchronization |
+| 8 | **Harshil Shah** | `202401468` | Holdings & Portfolio Backend API Development |
+| 9 | **Rushabh Shah** | `202401463` | Risk Profile Model, CRUD API & Reassessment Prototyping |
+| 10 | **Jayraj Baria** | `202401406` | Manual Testing & Functional QA Support |
+| 11 | **Utpal Mangroliya** | `202401462` | Manual Testing & Functional QA Support |
 
 ---
 
