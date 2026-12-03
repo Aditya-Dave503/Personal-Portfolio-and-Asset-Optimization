@@ -344,20 +344,43 @@ Goal categories are `retirement`, `house_down_payment`, `higher_education`, and 
 
 ## 🧪 Testing & Quality Assurance
 
-The codebase includes automated unit, integration, and stress tests:
+The codebase includes automated unit, white-box, black-box/acceptance, GUI, mutation, and non-functional test suites, along with full project documentation in [`docs/`](docs/):
 
+### Documentation Deliverables (`docs/`)
+- [`docs/OptiWealth_Requirements_Specification.docx`](docs/OptiWealth_Requirements_Specification.docx) (`.tex` source also included)
+- [`docs/OptiWealth_Sprint_Details.docx`](docs/OptiWealth_Sprint_Details.docx)
+- [`docs/OptiWealth_System_and_Object_Design.docx`](docs/OptiWealth_System_and_Object_Design.docx)
+- [`docs/OptiWealth_Unit_Testing_and_Coverage(White Box).docx`](docs/OptiWealth_Unit_Testing_and_Coverage%28White%20Box%29.docx)
+- [`docs/OptiWealth_System_Testing(Black Box).docx`](docs/OptiWealth_System_Testing%28Black%20Box%29.docx)
+- [`docs/OptiWealth_GUI_Testing.docx`](docs/OptiWealth_GUI_Testing.docx)
+- [`docs/OptiWealth_Mutation_Testing.docx`](docs/OptiWealth_Mutation_Testing.docx)
+- [`docs/OptiWealth_Non_Functional_Testing.docx`](docs/OptiWealth_Non_Functional_Testing.docx)
+
+### Running the Verification Suites
 ```bash
-# Run complete test suite with coverage report
-pytest --cov=ml_engine --cov=api tests/
+# 1. Backend Unit, Black-Box/Acceptance & Non-Functional Suite + 100% Core/Services Coverage (from backend/)
+DATABASE_URL="sqlite:///:memory:" JWT_SECRET_KEY="test-secret-key-at-least-32-bytes-long!" \
+python -m pytest tests/test_unit_100pct_coverage.py tests/test_risk_math.py tests/test_holding_service.py \
+  tests/test_portfolio_service.py tests/test_portfolio_comparison_service.py tests/test_risk_profile_service.py \
+  tests/test_non_functional.py tests/test_system_blackbox_acceptance.py ml/tests/test_full_coverage_and_mutations.py \
+  --cov=core.risk_math --cov=core.security --cov=questionnaire.risk_questionnaire \
+  --cov=services.goal_service --cov=services.holding_service --cov=services.portfolio_comparison_service \
+  --cov=services.portfolio_service --cov=services.risk_profile_service --cov=services.user_service \
+  --cov-report=term-missing -q
 
-# Execute type checking and linting
-flake8 api/ ml_engine/
-mypy api/ ml_engine/
+# 2. Full Machine Learning & Analytics Suite (from backend/ml/)
+python -m pytest tests --cov=. --cov-report=term-missing -q
+
+# 3. Isolated 16-Mutant Source-Mutation Audit (from backend/)
+python scripts/run_mutation_audit.py
+
+# 4. Frontend GUI & Utility Tests (from repo root)
+node --test frontend/tests/guiPagesAndRoutes.test.mjs frontend/tests/guiFlowsAndInteractions.test.mjs frontend/tests/apiAndRiskMath.test.mjs
 ```
 
 - **Optimizer Invariance Tests:** Verifies all resulting asset weights $\sum w_i = 1.0$ and no allocation is negative.
 - **Drawdown Cap Verification:** Asserts simulated worst-case VaR does not violate the maximum user-defined capital loss.
-- **Payment Verification Tests:** Mocked webhooks to confirm state transitions from unverified to paid.
+- **Security & Isolation Checks:** Verifies Argon2 password hashing, JWT tamper/expiry rejection, and strict cross-tenant `404` isolation.
 
 ---
 
