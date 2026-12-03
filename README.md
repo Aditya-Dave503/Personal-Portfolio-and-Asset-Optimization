@@ -277,8 +277,9 @@ All application routes are mounted under `/api/v1` (except root/health checks):
 
 The codebase includes automated unit, white-box, black-box/acceptance, GUI, mutation, and non-functional test suites, along with full project documentation in [`docs/`](docs/):
 
-### Documentation Deliverables (`docs/`)
-- [`docs/OptiWealth_Requirements_Specification.docx`](docs/OptiWealth_Requirements_Specification.docx) (`.tex` source also included)
+### Documentation, Presentation & Contribution Deliverables
+- [`docs/OptiWealth_Requirements_Specification.docx`](docs/OptiWealth_Requirements_Specification.docx)
+- [`docs/OptiWealth_Incomplete_and_Future_Requirements.docx`](docs/OptiWealth_Incomplete_and_Future_Requirements.docx)
 - [`docs/OptiWealth_Sprint_Details.docx`](docs/OptiWealth_Sprint_Details.docx)
 - [`docs/OptiWealth_System_and_Object_Design.docx`](docs/OptiWealth_System_and_Object_Design.docx)
 - [`docs/OptiWealth_Unit_Testing_and_Coverage(White Box).docx`](docs/OptiWealth_Unit_Testing_and_Coverage%28White%20Box%29.docx)
@@ -286,6 +287,8 @@ The codebase includes automated unit, white-box, black-box/acceptance, GUI, muta
 - [`docs/OptiWealth_GUI_Testing.docx`](docs/OptiWealth_GUI_Testing.docx)
 - [`docs/OptiWealth_Mutation_Testing.docx`](docs/OptiWealth_Mutation_Testing.docx)
 - [`docs/OptiWealth_Non_Functional_Testing.docx`](docs/OptiWealth_Non_Functional_Testing.docx)
+- [`presentation/OptiWealth_Final_Project_Presentation.pptx`](presentation/OptiWealth_Final_Project_Presentation.pptx) ([PDF](presentation/OptiWealth_Final_Project_Presentation.pdf))
+- [`contribution/Group_29_Contribution_Report.pdf`](contribution/Group_29_Contribution_Report.pdf) ([DOCX](contribution/Group_29_Contribution_Report.docx))
 
 ### Running the Verification Suites
 ```bash
